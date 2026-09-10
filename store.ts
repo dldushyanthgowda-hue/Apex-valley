@@ -1,0 +1,89 @@
+import { create } from "zustand";
+import type { GameMode, SaveData } from "./save";
+import type { ActionId } from "./input";
+
+export type Phase = "garage" | "playing" | "paused";
+
+export type HudState = {
+  speed: number;
+  gear: number;
+  nitro: number;
+  drifting: boolean;
+  boosting: boolean;
+  onFoot: boolean;
+  nearCar: boolean;
+  prompt: string;
+  mission: string;
+  carName: string;
+  onRoad: boolean;
+  camera: "chase" | "hood" | "far";
+};
+
+export type GameStore = {
+  phase: Phase;
+  mode: GameMode;
+  ready: boolean;
+  save: SaveData;
+  hud: HudState;
+  notice: string;
+  setReady: (ready: boolean) => void;
+  setPhase: (phase: Phase) => void;
+  setMode: (mode: GameMode) => void;
+  setSave: (save: SaveData) => void;
+  setHud: (hud: Partial<HudState>) => void;
+  setNotice: (notice: string) => void;
+};
+
+const idleHud: HudState = {
+  speed: 0,
+  gear: 1,
+  nitro: 1,
+  drifting: false,
+  boosting: false,
+  onFoot: false,
+  nearCar: true,
+  prompt: "",
+  mission: "Select a car and start a drive.",
+  carName: "Sunset GT",
+  onRoad: true,
+  camera: "chase",
+};
+
+export const useGameStore = create<GameStore>((set) => ({
+  phase: "garage",
+  mode: "career",
+  ready: false,
+  save: {
+    version: 2,
+    cash: 1600,
+    level: 1,
+    ownedCars: ["starter"],
+    selectedCar: "starter",
+    bestKmh: 0,
+    distance: 0,
+    settings: { master: 0.8, sfx: 0.85, shake: true },
+  },
+  hud: idleHud,
+  notice: "",
+  setReady: (ready) => set({ ready }),
+  setPhase: (phase) => set({ phase }),
+  setMode: (mode) => set({ mode }),
+  setSave: (save) => set({ save }),
+  setHud: (hud) => set((state) => ({ hud: { ...state.hud, ...hud } })),
+  setNotice: (notice) => set({ notice }),
+}));
+
+export const gameApi = {
+  startDrive: () => {},
+  pause: () => {},
+  resume: () => {},
+  openGarage: () => {},
+  selectCar: (_id: string) => {},
+  buyCar: (_id: string) => {},
+  setMode: (_mode: GameMode) => {},
+  touch: (_id: ActionId, _down: boolean) => {},
+  cycleCamera: () => {},
+  setSetting: (_key: "master" | "sfx" | "shake", _value: number | boolean) => {},
+  toggleVehicle: () => {},
+  drawMinimap: (_ctx: CanvasRenderingContext2D, _w: number, _h: number) => {},
+};

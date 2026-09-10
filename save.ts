@@ -1,0 +1,87 @@
+import { CAR_CATALOG } from "./catalog";
+
+export const SAVE_VERSION = 2;
+const SAVE_KEY = "apex-valley-save-v2";
+const BACKUP_KEY = "apex-valley-save-backup";
+
+export type GameMode = "career" | "free";
+
+export type SaveData = {
+  version: number;
+  cash: number;
+  level: number;
+  ownedCars: string[];
+  selectedCar: string;
+  bestKmh: number;
+  distance: number;
+  settings: {
+    master: number;
+    sfx: number;
+    shake: boolean;
+  };
+};
+
+const DEFAULT_SAVE: SaveData = {
+  version: SAVE_VERSION,
+  cash: 1600,
+  level: 1,
+  ownedCars: ["starter"],
+  selectedCar: "starter",
+  bestKmh: 0,
+  distance: 0,
+  settings: { master: 0.8, sfx: 0.85, shake: true },
+};
+
+function migrate(raw: Record<string, unknown>): SaveData {
+  const next: SaveData = {
+    ...DEFAULT_SAVE,
+    cash: Number.isFinite(raw.cash) ? Math.max(0, Number(raw.cash)) : DEFAULT_SAVE.cash,
+    level: Number.isFinite(raw.level) ? Math.max(1, Number(raw.level)) : 1,
+    ownedCars: Array.isArray(raw.ownedCars)
+      ? (raw.ownedCars as string[]).filter((id) => CAR_CATALOG.some((car) => car.id === id))
+      : ["starter"],
+    selectedCar: typeof raw.selectedCar === "string" ? raw.selectedCar : "starter",
+    bestKmh: Number.isFinite(raw.bestKmh) ? Number(raw.bestKmh) : 0,
+    distance: Number.isFinite(raw.distance) ? Number(raw.distance) : 0,
+    settings: {
+      master:
+        typeof raw.settings === "object" && raw.settings && Number.isFinite((raw.settings as SaveData["settings"]).master)
+          ? (raw.settings as SaveData["settings"]).master
+          : DEFAULT_SAVE.settings.master,
+      sfx:
+        typeof raw.settings === "object" && raw.settings && Number.isFinite((raw.settings as SaveData["settings"]).sfx)
+          ? (raw.settings as SaveData["settings"]).sfx
+          : DEFAULT_SAVE.settings.sfx,
+      shake:
+        typeof raw.settings === "object" && raw.settings
+          ? Boolean((raw.settings as SaveData["settings"]).shake)
+          : true,
+    },
+    version: SAVE_VERSION,
+  };
+
+  if (!next.ownedCars.includes("starter")) next.ownedCars.unshift("starter");
+  if (!next.ownedCars.includes(next.selectedCar)) next.selectedCar = "starter";
+  return next;
+}
+
+export function loadSave(): SaveData {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem("cars13-v11-save");
+    if (!raw) return structuredClone(DEFAULT_SAVE);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return migrate(parsed);
+  } catch {
+    return structuredClone(DEFAULT_SAVE);
+  }
+}
+
+export function saveGame(data: SaveData): void {
+  try {
+    const prev = localStorage.getItem(SAVE_KEY);
+    if (prev) localStorage.setItem(BACKUP_KEY, prev);
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...data, version: SAVE_VERSION }));
+  } catch {
+    // Private mode / quota — keep playing in memory.
+  }
+}

@@ -1,0 +1,563 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", "Trebuchet MS", sans-serif;
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-ink: #0a0b0d;
+  --color-ink-2: #12141a;
+  --color-panel: #16181e;
+  --color-panel-2: #1c1f26;
+  --color-line: #2a2e36;
+  --color-fog: #8b9099;
+  --color-mist: #c8ccd4;
+  --color-paper: #f2f3f5;
+  --color-accent: #d8dee8;
+  --color-accent-fg: #0a0b0d;
+  --color-ember: #b94a3c;
+  --color-sage: #5d8a6a;
+  --color-sky: #8fc9f2;
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+.game-root {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-ink);
+  touch-action: none;
+  user-select: none;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+.hud-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  background: color-mix(in oklab, var(--color-ink) 72%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-paper) 12%, transparent);
+  border-radius: var(--radius-md);
+  min-width: 92px;
+}
+
+.hud-chip span {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-fog);
+}
+
+.hud-chip strong {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-paper);
+}
+
+.hud-top {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: env(safe-area-inset-top);
+}
+
+.hud-left,
+.hud-right {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.minimap {
+  width: 132px;
+  height: 132px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in oklab, var(--color-paper) 16%, transparent);
+  background: #6f9a5c;
+  overflow: hidden;
+}
+
+.hud-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100% - 180px));
+  pointer-events: none;
+}
+
+.speedo {
+  text-align: center;
+}
+
+.speedo .value {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.speedo .unit {
+  font-family: var(--font-display);
+  letter-spacing: 0.2em;
+  font-size: 0.75rem;
+  color: var(--color-fog);
+}
+
+.nitro-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-ink) 55%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-paper) 14%, transparent);
+  overflow: hidden;
+}
+
+.nitro-fill {
+  height: 100%;
+  background: var(--color-mist);
+  transform-origin: left;
+}
+
+.prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-ink) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-paper) 12%, transparent);
+  font-size: 0.82rem;
+  color: var(--color-paper);
+  text-align: center;
+  max-width: min(440px, calc(100% - 32px));
+  line-height: 1.35;
+}
+
+.prompt.is-hidden {
+  opacity: 0;
+}
+
+.garage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) 1fr;
+  background: transparent;
+  padding: 28px;
+  padding-top: calc(28px + env(safe-area-inset-top));
+  gap: 24px;
+  overflow: auto;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.stash {
+  font-family: var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-mist) !important;
+  font-size: 0.85rem !important;
+}
+
+.brand p {
+  margin: 0;
+  color: var(--color-fog);
+  font-size: 0.92rem;
+}
+
+.brand h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 6vw, 4.4rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 0.9;
+}
+
+.mode-row,
+.car-list {
+  display: flex;
+  gap: 8px;
+}
+
+.mode-row {
+  margin-bottom: 18px;
+}
+
+.car-list {
+  flex-direction: column;
+  max-height: min(52vh, 520px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.mode-btn,
+.car-card,
+.primary-btn,
+.ghost-btn,
+.icon-btn,
+.touch-btn {
+  border: 1px solid color-mix(in oklab, var(--color-paper) 14%, transparent);
+  background: color-mix(in oklab, var(--color-panel) 80%, transparent);
+  color: var(--color-paper);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+}
+
+.mode-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mode-btn.is-on,
+.car-card.is-on {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-color: var(--color-paper);
+}
+
+.car-card {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: var(--radius-md);
+}
+
+.car-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.car-card p {
+  margin: 2px 0 0;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 0.78rem;
+}
+
+.swatch {
+  width: 18px;
+  height: 44px;
+  border-radius: var(--radius-xs);
+}
+
+.primary-btn,
+.ghost-btn {
+  height: 48px;
+  padding: 0 18px;
+  font-family: var(--font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  border-radius: var(--radius-md);
+}
+
+.primary-btn {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-color: var(--color-paper);
+  width: 100%;
+  margin-top: 16px;
+}
+
+.primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ghost-btn {
+  background: transparent;
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+}
+
+.garage-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.spec {
+  width: min(320px, 100%);
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  background: color-mix(in oklab, var(--color-ink) 62%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-paper) 12%, transparent);
+}
+
+.spec h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.spec p {
+  margin: 0 0 14px;
+  color: var(--color-fog);
+  font-size: 0.88rem;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-fog);
+}
+
+.bar i {
+  display: block;
+  height: 4px;
+  background: color-mix(in oklab, var(--color-paper) 16%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bar i b {
+  display: block;
+  height: 100%;
+  background: var(--color-mist);
+}
+
+.help {
+  font-size: 0.78rem;
+  color: var(--color-fog);
+  max-width: 320px;
+  text-align: right;
+  line-height: 1.45;
+}
+
+.pause {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--color-ink) 62%, transparent);
+}
+
+.pause-card {
+  width: min(360px, calc(100% - 32px));
+  padding: 24px;
+  border-radius: var(--radius-xl);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pause-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--color-fog);
+  font-size: 0.85rem;
+}
+
+.settings-row input[type="range"] {
+  width: 140px;
+  accent-color: var(--color-mist);
+}
+
+.touch {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.touch-cluster {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.touch-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--color-ink) 55%, transparent);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+}
+
+.touch-btn.is-down {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.touch-btn.wide {
+  width: 88px;
+}
+
+@media (pointer: coarse), (max-width: 820px) {
+  .touch {
+    display: flex;
+  }
+
+  .hud-bottom {
+    bottom: 92px;
+    width: min(280px, calc(100% - 200px));
+  }
+
+  .prompt {
+    bottom: 168px;
+  }
+}
+
+@media (max-width: 820px) {
+  .garage {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    align-content: start;
+  }
+
+  .garage > div:first-child {
+    padding: 14px;
+  }
+
+  .car-list {
+    max-height: 32vh;
+  }
+
+  .garage-side {
+    display: none;
+  }
+
+  .brand h1 {
+    font-size: 2.4rem;
+  }
+
+  .minimap {
+    width: 96px;
+    height: 96px;
+  }
+
+  .hud-chip strong {
+    font-size: 1.05rem;
+  }
+
+  .hud-top {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

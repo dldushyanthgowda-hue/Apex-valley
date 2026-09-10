@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Apex Valley",
+      "hasCanvas": true,
+      "bodyTextLen": 820,
+      "bodyTextHash": "95a9938ff409156576b02ddee73ce9e287983018603f88c768055d4fbcb9a9d3",
+      "bodyTextPrefix": "APEX VALLEY Open-world arcade driving. Build a garage, drift the",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Apex Valley",
+      "hasCanvas": true,
+      "bodyTextLen": 820,
+      "bodyTextHash": "95a9938ff409156576b02ddee73ce9e287983018603f88c768055d4fbcb9a9d3",
+      "bodyTextPrefix": "APEX VALLEY Open-world arcade driving. Build a garage, drift the",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
