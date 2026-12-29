@@ -28,8 +28,9 @@ export function CareerScreen() {
     // Center the current stop when entering a season.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[season]);
+  const lastSeason=Math.ceil(save.level/LEVELS_PER_SESSION);
   const changeSeason=(n:number)=>{
-    if(n<1 || n>SESSION_COUNT) return;
+    if(n<1 || n>lastSeason) return;
     setSeason(n);
     const first=(n-1)*LEVELS_PER_SESSION+1;
     if(first<=save.level) gameApi.selectLevel(first);
@@ -46,15 +47,47 @@ export function CareerScreen() {
       <div className="season-select-wrap">
         <label htmlFor="map-season">Season {String(season).padStart(2,"0")} · {completed}/10 levels</label>
         <select id="map-season" value={season} onChange={e=>changeSeason(Number(e.target.value))}>
-          {Array.from({length:SESSION_COUNT},(_,i)=><option key={i} value={i+1}>
+          {Array.from({length:SESSION_COUNT},(_,i)=><option key={i} value={i+1} disabled={i+1>lastSeason}>
             {String(i+1).padStart(2,"0")} · {CAREER_LEVELS[i*LEVELS_PER_SESSION].sessionName}{i*LEVELS_PER_SESSION+1>save.level?" · Locked":""}
           </option>)}
         </select>
       </div>
-      <button aria-label="Next season" disabled={season===SESSION_COUNT} onClick={()=>changeSeason(season+1)}><ChevronRight size={19}/></button>
+      <button aria-label="Next season" disabled={season>=lastSeason} onClick={()=>changeSeason(season+1)}><ChevronRight size={19}/></button>
       <div className="season-gift-tag"><Gift size={17}/><span>{completed===10?"Earned":"Season gift"}<strong>{gift.name}</strong></span></div>
     </div>
-    <div className="map-scroll" ref={mapRef}>
+    <div className="map-scroll" ref={mapRef}
+      onPointerDown={e=>{
+        if(e.pointerType!=="touch") return;
+        const el=e.currentTarget;
+        el.dataset.dragStartX=String(e.clientX);
+        el.dataset.dragStartY=String(e.clientY);
+        el.dataset.dragLast=String(matchMedia("(orientation: portrait)").matches ? e.clientX : e.clientY);
+        el.dataset.dragged="false";
+      }}
+      onPointerMove={e=>{
+        const el=e.currentTarget;
+        if(e.pointerType!=="touch" || el.dataset.dragLast===undefined) return;
+        const rotated=matchMedia("(orientation: portrait)").matches &&
+          matchMedia("(pointer: coarse) and (hover: none)").matches;
+        const point=rotated ? e.clientX : e.clientY;
+        const distance=Math.hypot(e.clientX-Number(el.dataset.dragStartX),e.clientY-Number(el.dataset.dragStartY));
+        if(distance>6 && el.dataset.dragged!=="true") {
+          el.dataset.dragged="true";
+          el.setPointerCapture(e.pointerId);
+        }
+        if(el.dataset.dragged==="true") {
+          const delta=Number(el.dataset.dragLast)-point;
+          el.scrollTop += rotated ? -delta : delta;
+          el.dataset.dragLast=String(point);
+        }
+      }}
+      onPointerUp={e=>{delete e.currentTarget.dataset.dragLast;}}
+      onPointerCancel={e=>{delete e.currentTarget.dataset.dragLast;}}
+      onClickCapture={e=>{
+        if(e.currentTarget.dataset.dragged==="true") {
+          e.preventDefault();e.stopPropagation();e.currentTarget.dataset.dragged="false";
+        }
+      }}>
       <SeasonMap season={season} levels={levels} selected={selected} unlocked={save.level} records={save.careerRecords}
         onSelect={id=>gameApi.selectLevel(id)}/>
     </div>
@@ -82,7 +115,7 @@ export function VictoryScreen() {
   const stars=result.place===1?3:result.place===2?2:1;
   const score=Math.max(0,(5-result.place)*1000-result.collisions*50);
   const next=()=>{
-    if(result.level>=CAREER_LEVELS.length) {gameApi.openCareer();return;}
+    if(!result.won || result.level>=CAREER_LEVELS.length) {gameApi.openCareer();return;}
     gameApi.openCareer();
     gameApi.selectLevel(result.level+1);
     gameApi.startDrive();
@@ -106,7 +139,8 @@ export function VictoryScreen() {
           <span>Collisions <strong>{result.collisions}</strong></span>
           <span>Damage <strong>{result.damage}%</strong></span>
         </div>
-        <button className="primary-btn" onClick={()=>result.box?setStage("gift"):next()}>{result.box?"Continue to gift":"Next level"} <ChevronRight size={18}/></button>
+        {!result.won && <p>Win this level to unlock the next one.</p>}
+        <button className="primary-btn" onClick={()=>result.box?setStage("gift"):next()}>{result.box?"Continue to gift":result.won?"Next level":"Career map"} <ChevronRight size={18}/></button>
       </>:<>
         <p className="eyebrow">Level {level.round} reward</p>
         <h1>{stage==="reveal"?"Gift unlocked!":"Gift box"}</h1>

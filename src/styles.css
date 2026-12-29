@@ -1323,3 +1323,11 @@
 @media (prefers-reduced-motion:reduce) {
   .score-stars .earned, .gift-visual, .score-card .prize-reveal { animation:none !important; }
 }
+
+/* The map alone accepts touch dragging. Handle rotated portrait coordinates
+   explicitly so browser gesture handling cannot block the map. */
+@media (pointer:coarse) and (hover:none) {
+  .career-map-screen { touch-action:none; }
+  .map-scroll { touch-action:none; -webkit-overflow-scrolling:touch; }
+  .map-scroll .map-node { touch-action:none; }
+}

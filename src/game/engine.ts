@@ -969,13 +969,13 @@ export class ApexGame {
       this.venue?.celebrate(-level.length);
     }
     const seasonCar = SEASON_CARS[level.session - 1];
-    if (level.round === 10 && seasonCar && !this.save.ownedCars.includes(seasonCar.id)) {
+    if (won && level.round === 10 && seasonCar && !this.save.ownedCars.includes(seasonCar.id)) {
       box = { ...(box ?? {cash:0}), carId:seasonCar.id };
       this.save.ownedCars.push(seasonCar.id);
       this.save.ownedMods.push(`signature-${seasonCar.id}`);
       this.save.carLoadouts[seasonCar.id] = {...STOCK};
     }
-    this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
+    if (won) this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
     this.victoryAt = performance.now();
     const store = useGameStore.getState();
     store.setCareerResult({

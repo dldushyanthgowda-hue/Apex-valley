@@ -96,6 +96,10 @@ function migrate(raw: Record<string, unknown>): SaveData {
       }
     }
   }
+  // Only consecutive recorded wins unlock the next level.
+  let verifiedLevel = 1;
+  while (verifiedLevel < CAREER_LEVELS.length && next.careerRecords[verifiedLevel]) verifiedLevel++;
+  next.level = Math.min(next.level, verifiedLevel);
   // Grant gifts for seasons completed in an earlier save version.
   for (let season=0; season<SEASON_CARS.length; season++) {
     const complete = Array.from({length:10},(_,i)=>season*10+i+1).every(id=>Boolean(next.careerRecords[id]));
