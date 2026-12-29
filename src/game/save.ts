@@ -1,4 +1,5 @@
 import { CAR_CATALOG } from "./catalog";
+import { CAREER_LEVELS, type CareerRecord } from "./career";
 
 export const SAVE_VERSION = 2;
 const SAVE_KEY = "apex-valley-save-v2";
@@ -15,6 +16,7 @@ export type SaveData = {
   bestKmh: number;
   distance: number;
   bestTrialSeconds: number | null;
+  careerRecords: Record<number, CareerRecord>;
   settings: {
     master: number;
     sfx: number;
@@ -31,6 +33,7 @@ const DEFAULT_SAVE: SaveData = {
   bestKmh: 0,
   distance: 0,
   bestTrialSeconds: null,
+  careerRecords: {},
   settings: { master: 0.8, sfx: 0.85, shake: true },
 };
 
@@ -45,6 +48,7 @@ function migrate(raw: Record<string, unknown>): SaveData {
     selectedCar: typeof raw.selectedCar === "string" ? raw.selectedCar : "starter",
     bestKmh: Number.isFinite(raw.bestKmh) ? Number(raw.bestKmh) : 0,
     distance: Number.isFinite(raw.distance) ? Number(raw.distance) : 0,
+    careerRecords: {},
     bestTrialSeconds: typeof raw.bestTrialSeconds === "number" && Number.isFinite(raw.bestTrialSeconds) && raw.bestTrialSeconds > 0 ? raw.bestTrialSeconds : null,
     settings: {
       master:
@@ -63,6 +67,16 @@ function migrate(raw: Record<string, unknown>): SaveData {
     version: SAVE_VERSION,
   };
 
+  next.level = Math.min(CAREER_LEVELS.length, Math.floor(next.level));
+  if (raw.careerRecords && typeof raw.careerRecords === "object") {
+    for (const level of CAREER_LEVELS) {
+      const record = (raw.careerRecords as Record<string, Partial<CareerRecord>>)[String(level.id)];
+      if (record && ["gold", "silver", "bronze"].includes(record.medal ?? "") &&
+        typeof record.seconds === "number" && Number.isFinite(record.seconds) && record.seconds > 0) {
+        next.careerRecords[level.id] = record as CareerRecord;
+      }
+    }
+  }
   if (!next.ownedCars.includes("starter")) next.ownedCars.unshift("starter");
   if (!next.ownedCars.includes(next.selectedCar)) next.selectedCar = "starter";
   return next;

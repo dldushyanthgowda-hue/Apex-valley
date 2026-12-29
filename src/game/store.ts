@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import type { GameMode, SaveData } from "./save";
 import type { ActionId } from "./input";
+import type { CareerResult } from "./career";
 
-export type Phase = "garage" | "playing" | "paused" | "finished";
+export type Phase = "garage" | "playing" | "paused" | "finished" | "career" | "victory";
 
 export type HudState = {
   speed: number;
@@ -22,12 +23,19 @@ export type HudState = {
   trialGates: number;
   trialSeconds: number;
   driftScore: number;
+  careerGates: number;
+  careerSeconds: number;
+  careerTarget: number;
 };
 
 export type GameStore = {
   phase: Phase;
   mode: GameMode;
   ready: boolean;
+  selectedLevel: number;
+  careerResult: CareerResult | null;
+  setSelectedLevel: (level: number) => void;
+  setCareerResult: (result: CareerResult | null) => void;
   save: SaveData;
   hud: HudState;
   notice: string;
@@ -57,12 +65,19 @@ const idleHud: HudState = {
   trialGates: 0,
   trialSeconds: 0,
   driftScore: 0,
+  careerGates: 0,
+  careerSeconds: 0,
+  careerTarget: 0,
 };
 
 export const useGameStore = create<GameStore>((set) => ({
   phase: "garage",
   mode: "career",
   ready: false,
+  selectedLevel: 1,
+  careerResult: null,
+  setSelectedLevel: (selectedLevel) => set({ selectedLevel }),
+  setCareerResult: (careerResult) => set({ careerResult }),
   save: {
     version: 2,
     cash: 1600,
@@ -72,6 +87,7 @@ export const useGameStore = create<GameStore>((set) => ({
     bestKmh: 0,
     distance: 0,
     bestTrialSeconds: null,
+    careerRecords: {},
     settings: { master: 0.8, sfx: 0.85, shake: true },
   },
   hud: idleHud,
@@ -89,6 +105,8 @@ export const gameApi = {
   pause: () => {},
   resume: () => {},
   openGarage: () => {},
+  openCareer: () => {},
+  selectLevel: (_level: number) => {},
   selectCar: (_id: string) => {},
   buyCar: (_id: string) => {},
   setMode: (_mode: GameMode) => {},

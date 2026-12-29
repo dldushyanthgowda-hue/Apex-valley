@@ -3,6 +3,8 @@ import { Camera, Pause, RotateCcw } from "lucide-react";
 import { formatTime, TRIAL_GATES } from "@/game/progress";
 import { CAR_CATALOG, getCar, topSpeedKmh } from "@/game/catalog";
 import { gameApi, useGameStore } from "@/game/store";
+import { CAREER_LEVELS } from "@/game/career";
+import { CareerScreen, VictoryScreen } from "./career-screen";
 
 function Chip({ label, value }: { label: string; value: string }) {
   return (
@@ -130,8 +132,8 @@ function Garage() {
             );
           })}
         </div>
-        <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>
-          {mode === "trial" ? "Start time trial" : mode === "career" ? "Start career" : "Start free roam"}
+        <button type="button" className="primary-btn" onClick={() => mode === "career" ? gameApi.openCareer() : gameApi.startDrive()}>
+          {mode === "trial" ? "Start time trial" : mode === "career" ? "Career levels" : "Start free roam"}
         </button>
       </div>
       <aside className="garage-side">
@@ -227,6 +229,8 @@ export function GameOverlay() {
   return (
     <div className="overlay">
       {phase === "garage" && <Garage />}
+      {phase === "career" && <CareerScreen />}
+      {phase === "victory" && <VictoryScreen />}
 
       {phase === "playing" && (
         <>
@@ -245,6 +249,9 @@ export function GameOverlay() {
             </div>
           </div>
           <div className="drive-info">
+            {mode === "career" && (
+              <div className="objective">Level {useGameStore.getState().selectedLevel} · Gates {hud.careerGates}/{CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].gates}</div>
+            )}
             {mode !== "free" && (
               <div className="objective">
                 <span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>
@@ -252,6 +259,7 @@ export function GameOverlay() {
               </div>
             )}
             {mode === "trial" && <div className="objective">Time · {formatTime(hud.trialSeconds)}</div>}
+            {mode === "career" && <div className="objective">Time · {formatTime(hud.careerSeconds)} · Gold {formatTime(hud.careerTarget)}</div>}
             <div className="objective">Drift · {hud.driftScore.toLocaleString()}</div>
             <div className="drive-tools">
               <button type="button" className="ghost-btn" onClick={() => gameApi.cycleCamera()} aria-label="Change camera"><Camera size={16} /> Camera</button>

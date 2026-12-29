@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { getCar, type CarDef } from "./catalog";
 import { Input } from "./input";
+import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox } from "./career";
 import { driftPoints, TRIAL_GATES, TRIAL_FIRST_Z, TRIAL_SPACING } from "./progress";
 import { GameAudio } from "./audio";
 import { loadSave, saveGame, type GameMode, type SaveData } from "./save";
@@ -70,6 +71,10 @@ export class ApexGame {
   trialSeconds = 0;
   trialGates = 0;
   driftScore = 0;
+  careerLevel = 1;
+  careerGates = 0;
+  careerSeconds = 0;
+  careerCollisions = 0;
   distance = 0;
   lookX = 0;
   lookY = 1.3;
@@ -188,6 +193,8 @@ export class ApexGame {
     gameApi.pause = () => this.pause();
     gameApi.resume = () => this.resume();
     gameApi.openGarage = () => this.openGarage();
+    gameApi.openCareer = () => this.openCareer();
+    gameApi.selectLevel = (level) => this.selectLevel(level);
     gameApi.selectCar = (id) => this.selectCar(id);
     gameApi.buyCar = (id) => this.buyCar(id);
     gameApi.setMode = (mode) => this.setMode(mode);
@@ -287,6 +294,11 @@ export class ApexGame {
     this.trialSeconds = 0;
     this.trialGates = 0;
     this.driftScore = 0;
+    this.careerGates = 0;
+    this.careerSeconds = 0;
+    this.careerCollisions = 0;
+    this.careerLevel = useGameStore.getState().selectedLevel;
+    useGameStore.getState().setCareerResult(null);
     this.drifting = false;
     this.boosting = false;
     this.driver.visible = false;
@@ -311,8 +323,9 @@ export class ApexGame {
       this.placeCheckpoint(TRIAL_FIRST_Z);
       this.announce("Time trial · Clear all 5 gates as fast as you can.", 3800);
     } else if (this.mode === "career") {
-      this.placeCheckpoint(this.built.group.position.z - 380);
-      this.announce("Hit the silver gates. Drift to charge nitro.", 3800);
+      this.placeCheckpoint(-280);
+      const level = CAREER_LEVELS[this.careerLevel - 1];
+      this.announce(`Level ${level.id} · Clear ${level.gates} gates to finish.`, 3800);
     } else {
       this.announce("Free roam. Collect orbs, then E to return to the car.", 3400);
     }
@@ -324,6 +337,9 @@ export class ApexGame {
       trialSeconds: 0,
       trialGates: 0,
       driftScore: 0,
+      careerGates: 0,
+      careerSeconds: 0,
+      careerTarget: CAREER_LEVELS[this.careerLevel - 1].targetSeconds,
     });
   }
 
@@ -335,6 +351,24 @@ export class ApexGame {
   resume(): void {
     if (!this.gameStarted) return;
     useGameStore.getState().setPhase("playing");
+  }
+
+  openCareer(): void {
+    this.gameStarted = false;
+    this.speed = 0;
+    this.mode = "career";
+    const store = useGameStore.getState();
+    store.setMode("career");
+    store.setSelectedLevel(Math.min(this.save.level, CAREER_LEVELS.length));
+    this.enterStudio();
+    store.setPhase("career");
+    this.persist();
+  }
+
+  selectLevel(level: number): void {
+    if (Number.isInteger(level) && level >= 1 && level <= this.save.level && level <= CAREER_LEVELS.length) {
+      useGameStore.getState().setSelectedLevel(level);
+    }
   }
 
   openGarage(): void {
@@ -460,7 +494,7 @@ export class ApexGame {
 
   private step(dt: number): void {
     const phase = useGameStore.getState().phase;
-    if (phase === "garage") {
+    if (phase === "garage" || phase === "career") {
       this.built.group.rotation.y += dt * 0.35;
       return;
     }
@@ -605,6 +639,7 @@ export class ApexGame {
         const dx = this.built.group.position.x - npc.mesh.position.x;
         const dz = this.built.group.position.z - npc.mesh.position.z;
         if (dx * dx + dz * dz < 22) {
+          if (this.mode === "career") this.careerCollisions++;
           this.speed *= 0.55;
           this.vx *= 0.55;
           this.vz *= 0.55;
@@ -662,16 +697,34 @@ export class ApexGame {
       }
       return;
     }
-    const reward = 420 + this.save.level * 140;
-    this.save.cash += reward;
-    this.save.level += 1;
+    const level = CAREER_LEVELS[this.careerLevel - 1];
+    this.careerGates++;
     this.nitro = 1;
     this.audio.checkpoint();
-    this.trauma = Math.min(1, this.trauma + 0.25);
-    this.placeCheckpoint(this.built.group.position.z - (340 + this.save.level * 28));
-    this.announce("Gate cleared  +$" + reward.toLocaleString() + "  ·  Level " + this.save.level, 3600);
+    if (this.careerGates < level.gates) {
+      this.placeCheckpoint(-280 - this.careerGates * level.spacing);
+      this.announce(`Gate ${this.careerGates}/${level.gates} cleared`);
+      return;
+    }
+    const medal = gradeCareer(this.careerSeconds, this.careerCollisions, level.targetSeconds);
+    const box = prizeBox(medal, level, this.save.ownedCars);
+    const previous = this.save.careerRecords[level.id];
+    this.save.careerRecords[level.id] = betterRecord(previous, { medal, seconds: this.careerSeconds });
+    this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
+    this.save.cash += level.reward + (box?.cash ?? 0);
+    if (box?.carId && !this.save.ownedCars.includes(box.carId)) this.save.ownedCars.push(box.carId);
+    const store = useGameStore.getState();
+    store.setCareerResult({
+      level: level.id, medal, seconds: this.careerSeconds, collisions: this.careerCollisions,
+      driftScore: Math.floor(this.driftScore), reward: level.reward, box,
+    });
+    this.checkpoint.visible = false;
+    this.gameStarted = false;
+    this.speed = 0;
+    this.vx = 0;
+    this.vz = 0;
+    store.setPhase("victory");
     this.persist();
-    useGameStore.getState().setHud({ mission: "Next gate is ahead on the valley road" });
   }
 
   private stepParticles(dt: number): void {
@@ -771,14 +824,14 @@ export class ApexGame {
     const playerZ = this.isDriving ? this.built.group.position.z : this.driver.position.z;
     this.world.updateVisuals(delta, playerZ);
     this.stepParticles(delta);
-    if (phase !== "garage") this.updateCamera(delta);
+    if (phase !== "garage" && phase !== "career") this.updateCamera(delta);
     else {
       this.camera.position.set(
         Math.sin(this.built.group.rotation.y * 0.35) * 11 + 2,
         425.4,
         Math.cos(this.built.group.rotation.y * 0.35) * 11 + 4,
       );
-      this.camera.lookAt(window.innerWidth > 600 ? -4 : 0, 421.5, 0);
+      this.camera.lookAt(0, 421.5, 0);
     }
 
     const speedNorm = Math.min(1, Math.abs(this.speed) / this.car().maxSpeed);
@@ -833,6 +886,9 @@ export class ApexGame {
       trialGates: this.trialGates,
       trialSeconds: this.trialSeconds,
       driftScore: Math.floor(this.driftScore),
+      careerGates: this.careerGates,
+      careerSeconds: this.careerSeconds,
+      careerTarget: CAREER_LEVELS[this.careerLevel - 1].targetSeconds,
     });
   }
 
