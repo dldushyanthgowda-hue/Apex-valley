@@ -127,7 +127,7 @@ export class Input {
     this.padSteer = Math.max(-1, Math.min(1, this.padSteer));
   }
 
-  beginFrame(): void {
+  beginStep(): void {
     this.pollGamepad();
     const now = this.active();
     this.justPressed.clear();

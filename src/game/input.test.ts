@@ -26,3 +26,31 @@ test("releasing one pointer preserves another holding the same action", () => {
   input.setTouch("gas", false, 22);
   assert.equal(input.throttle, 0);
 });
+
+test("a key press is consumed for only one simulation step", () => {
+  const input = new Input();
+  input.keys.add("KeyC");
+  input.edgeBuffer.push("KeyC");
+
+  input.beginStep();
+  assert.equal(input.consumed("KeyC"), true);
+
+  input.beginStep();
+  assert.equal(input.consumed("KeyC"), false);
+
+  input.keys.delete("KeyC");
+  input.beginStep();
+  input.keys.add("KeyC");
+  input.edgeBuffer.push("KeyC");
+  input.beginStep();
+  assert.equal(input.consumed("KeyC"), true);
+});
+
+test("a quick tap survives until the next simulation step", () => {
+  const input = new Input();
+  input.edgeBuffer.push("KeyE");
+  input.beginStep();
+  assert.equal(input.consumed("KeyE"), true);
+  input.beginStep();
+  assert.equal(input.consumed("KeyE"), false);
+});

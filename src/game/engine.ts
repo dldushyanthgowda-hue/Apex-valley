@@ -670,10 +670,10 @@ export class ApexGame {
   private tick(): void {
     if (this.disposed) return;
     const delta = Math.min(this.clock.getDelta(), 0.05);
-    this.input.beginFrame();
     this.accumulator += delta;
     let steps = 0;
     while (this.accumulator >= FIXED && steps < 5) {
+      this.input.beginStep();
       this.step(FIXED);
       this.accumulator -= FIXED;
       steps++;
