@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import type { GameMode, SaveData } from "./save";
 import type { ActionId } from "./input";
+import { STOCK, type ModId } from "./mods";
+import type { CareerResult } from "./career";
 
-export type Phase = "garage" | "playing" | "paused";
+export type Phase = "garage" | "playing" | "paused" | "finished" | "career" | "victory";
 
 export type HudState = {
   speed: number;
@@ -17,12 +19,33 @@ export type HudState = {
   carName: string;
   onRoad: boolean;
   camera: "chase" | "hood" | "far";
+  gateDistance: number;
+  gateBearing: number;
+  trialGates: number;
+  trialSeconds: number;
+  driftScore: number;
+  careerGates: number;
+  careerSeconds: number;
+  careerTarget: number;
+  racePlace: number;
+  raceDistance: number;
+  raceLength: number;
+  damage: number;
+  impact: string;
+  rivalName: string;
+  specialRace: boolean;
+  raceCountdown: number;
+  rivalDamage: number;
 };
 
 export type GameStore = {
   phase: Phase;
   mode: GameMode;
   ready: boolean;
+  selectedLevel: number;
+  careerResult: CareerResult | null;
+  setSelectedLevel: (level: number) => void;
+  setCareerResult: (result: CareerResult | null) => void;
   save: SaveData;
   hud: HudState;
   notice: string;
@@ -47,12 +70,33 @@ const idleHud: HudState = {
   carName: "Sunset GT",
   onRoad: true,
   camera: "chase",
+  gateDistance: 0,
+  gateBearing: 0,
+  trialGates: 0,
+  trialSeconds: 0,
+  driftScore: 0,
+  careerGates: 0,
+  careerSeconds: 0,
+  careerTarget: 0,
+  racePlace: 1,
+  raceDistance: 0,
+  raceLength: 0,
+  damage: 0,
+  impact: "",
+  rivalName: "",
+  specialRace: false,
+  raceCountdown: 0,
+  rivalDamage: 0,
 };
 
 export const useGameStore = create<GameStore>((set) => ({
   phase: "garage",
   mode: "career",
   ready: false,
+  selectedLevel: 1,
+  careerResult: null,
+  setSelectedLevel: (selectedLevel) => set({ selectedLevel }),
+  setCareerResult: (careerResult) => set({ careerResult }),
   save: {
     version: 2,
     cash: 1600,
@@ -61,6 +105,11 @@ export const useGameStore = create<GameStore>((set) => ({
     selectedCar: "starter",
     bestKmh: 0,
     distance: 0,
+    bestTrialSeconds: null,
+    careerRecords: {},
+    ownedMods: [...Object.values(STOCK), "signature-starter"],
+    loadout: { ...STOCK },
+    carLoadouts: {},
     settings: { master: 0.8, sfx: 0.85, shake: true },
   },
   hud: idleHud,
@@ -78,11 +127,16 @@ export const gameApi = {
   pause: () => {},
   resume: () => {},
   openGarage: () => {},
+  openCareer: () => {},
+  selectLevel: (_level: number) => {},
   selectCar: (_id: string) => {},
   buyCar: (_id: string) => {},
+  previewCar: (_id: string) => {},
+  equipMod: (_id: ModId) => {},
   setMode: (_mode: GameMode) => {},
-  touch: (_id: ActionId, _down: boolean) => {},
+  touch: (_id: ActionId, _down: boolean, _pointerId: number) => {},
   cycleCamera: () => {},
+  rescue: () => {},
   setSetting: (_key: "master" | "sfx" | "shake", _value: number | boolean) => {},
   toggleVehicle: () => {},
   drawMinimap: (_ctx: CanvasRenderingContext2D, _w: number, _h: number) => {},

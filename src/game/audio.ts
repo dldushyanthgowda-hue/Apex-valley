@@ -82,6 +82,12 @@ export class GameAudio {
     this.started = true;
   }
 
+  dispose(): void {
+    if (this.ctx && this.ctx.state !== "closed") void this.ctx.close();
+    this.ctx = null;
+    this.started = false;
+  }
+
   setVolumes(master: number, sfx: number): void {
     this.masterVol = master;
     this.sfxVol = sfx;
@@ -126,6 +132,12 @@ export class GameAudio {
   checkpoint(): void {
     this.blip(520, 0.12, "triangle", 0.1);
     setTimeout(() => this.blip(780, 0.16, "triangle", 0.1), 80);
+  }
+
+  celebrate(): void {
+    this.blip(523, 0.18, "triangle", 0.1);
+    setTimeout(() => this.blip(659, 0.18, "triangle", 0.1), 140);
+    setTimeout(() => this.blip(784, 0.35, "triangle", 0.1), 280);
   }
 
   cash(): void {

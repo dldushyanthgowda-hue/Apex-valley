@@ -1,4 +1,4 @@
-export type ActionId = "gas" | "brake" | "left" | "right" | "nitro" | "drift" | "enter";
+export type ActionId = "gas" | "brake" | "left" | "right" | "nitro" | "drift" | "enter" | "reverse";
 
 const GAME_CODES = new Set([
   "KeyW",
@@ -45,6 +45,9 @@ export class Input {
 
   attach(target: Window | HTMLElement = window): () => void {
     const onDown = (event: KeyboardEvent) => {
+      const element = event.target as HTMLElement | null;
+      if (element?.closest?.("input, textarea, select, [contenteditable=true]") && !["Escape", "KeyP"].includes(event.code)) return;
+      if (element?.closest?.("button") && (event.code === "Enter" || event.code === "Space")) return;
       if (GAME_CODES.has(event.code)) event.preventDefault();
       if (!event.repeat) this.edgeBuffer.push(event.code);
       this.keys.add(event.code);
@@ -63,14 +66,16 @@ export class Input {
     target.addEventListener("keydown", onDown as EventListener);
     target.addEventListener("keyup", onUp as EventListener);
     window.addEventListener("blur", clear);
-    document.addEventListener("visibilitychange", () => {
+    const onVisibilityChange = () => {
       if (document.hidden) clear();
-    });
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       target.removeEventListener("keydown", onDown as EventListener);
       target.removeEventListener("keyup", onUp as EventListener);
       window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }
 
@@ -82,7 +87,7 @@ export class Input {
     this.steerOverride = value;
   }
 
-  setTouch(id: ActionId, down: boolean, pointerId = -1): void {
+  setTouch(id: ActionId, down: boolean, pointerId: number): void {
     if (down) this.pointers.set(pointerId, id);
     else {
       for (const [pid, action] of this.pointers) {
@@ -127,7 +132,7 @@ export class Input {
     this.padSteer = Math.max(-1, Math.min(1, this.padSteer));
   }
 
-  beginFrame(): void {
+  beginStep(): void {
     this.pollGamepad();
     const now = this.active();
     this.justPressed.clear();
@@ -149,6 +154,14 @@ export class Input {
     const k = this.active();
     if (this.holding("brake") || k.has("KeyS") || k.has("ArrowDown")) return 1;
     return this.padBrake;
+  }
+
+  get reverse(): boolean {
+    return this.holding("reverse");
+  }
+
+  get touchBrake(): boolean {
+    return this.holding("brake");
   }
 
   get steer(): number {
