@@ -82,6 +82,12 @@ export class GameAudio {
     this.started = true;
   }
 
+  dispose(): void {
+    if (this.ctx && this.ctx.state !== "closed") void this.ctx.close();
+    this.ctx = null;
+    this.started = false;
+  }
+
   setVolumes(master: number, sfx: number): void {
     this.masterVol = master;
     this.sfxVol = sfx;

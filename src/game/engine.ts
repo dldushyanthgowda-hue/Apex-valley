@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { getCar, type CarDef } from "./catalog";
 import { Input } from "./input";
+import { driftPoints, TRIAL_GATES, TRIAL_FIRST_Z, TRIAL_SPACING } from "./progress";
 import { GameAudio } from "./audio";
 import { loadSave, saveGame, type GameMode, type SaveData } from "./save";
 import { gameApi, useGameStore } from "./store";
 import { World, roadX, roadDir, ROAD_WIDTH, secondaryX, pathDir } from "./world";
-import { applyCarPaint, createCarMesh, createDriver, createTrafficCar, type BuiltCar } from "./vehicles";
+import { createCarMesh, createDriver, createTrafficCar, type BuiltCar } from "./vehicles";
 
 const FIXED = 1 / 60;
 const COLORS = [0xb94a3c, 0x2f5f8a, 0xc8ccd4, 0x3d6b45, 0x8a4a32, 0x5a6270, 0xd8c4a8];
@@ -25,6 +26,7 @@ type Particle = {
   vx: number;
   vy: number;
   vz: number;
+  spark: boolean;
 };
 
 export class ApexGame {
@@ -65,6 +67,9 @@ export class ApexGame {
   hudAcc = 0;
   accumulator = 0;
   checkpointZ = -420;
+  trialSeconds = 0;
+  trialGates = 0;
+  driftScore = 0;
   distance = 0;
   lookX = 0;
   lookY = 1.3;
@@ -80,13 +85,14 @@ export class ApexGame {
 
   constructor(canvas: HTMLCanvasElement) {
     this.save = loadSave();
+    this.audio.setVolumes(this.save.settings.master, this.save.settings.sfx);
     this.mode = useGameStore.getState().mode;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -100,7 +106,7 @@ export class ApexGame {
     this.sun = new THREE.DirectionalLight(0xfff3d6, 1.55);
     this.sun.position.set(-180, 420, 160);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.camera.near = 10;
     this.sun.shadow.camera.far = 1400;
     this.sun.shadow.camera.left = -90;
@@ -152,7 +158,10 @@ export class ApexGame {
     this.unbindInput = this.input.attach(window);
     this.boundResize = () => this.resize();
     this.boundHide = () => {
-      if (document.hidden) saveGame(this.save);
+      if (document.hidden) {
+        saveGame(this.save);
+        if (useGameStore.getState().phase === "playing") this.pause();
+      }
     };
     window.addEventListener("resize", this.boundResize);
     document.addEventListener("visibilitychange", this.boundHide);
@@ -185,6 +194,7 @@ export class ApexGame {
     gameApi.touch = (id, down, pointerId) => this.input.setTouch(id, down, pointerId);
     gameApi.toggleVehicle = () => this.toggleVehicle();
     gameApi.cycleCamera = () => this.cycleCamera();
+    gameApi.rescue = () => this.rescue();
     gameApi.setSetting = (key, value) => this.setSetting(key, value);
     gameApi.drawMinimap = (ctx, w, h) => this.drawMinimap(ctx, w, h);
   }
@@ -213,10 +223,30 @@ export class ApexGame {
     useGameStore.getState().setMode(mode);
   }
 
+  private replaceCar(def: CarDef): void {
+    const previous = this.built;
+    const next = createCarMesh(def);
+    next.group.position.copy(previous.group.position);
+    next.group.rotation.copy(previous.group.rotation);
+    this.scene.remove(previous.group);
+    this.scene.add(next.group);
+    this.built = next;
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    previous.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+  }
+
   selectCar(id: string): void {
     if (!this.save.ownedCars.includes(id)) return;
     this.save.selectedCar = id;
-    applyCarPaint(this.built, this.car());
+    this.replaceCar(this.car());
     this.persist();
     useGameStore.getState().setHud({ carName: this.car().name });
   }
@@ -231,7 +261,7 @@ export class ApexGame {
     this.save.cash -= def.price;
     this.save.ownedCars.push(id);
     this.save.selectedCar = id;
-    applyCarPaint(this.built, def);
+    this.replaceCar(def);
     this.audio.unlock();
     this.audio.buy();
     this.persist();
@@ -254,12 +284,17 @@ export class ApexGame {
     this.vx = 0;
     this.vz = 0;
     this.nitro = 1;
+    this.trialSeconds = 0;
+    this.trialGates = 0;
+    this.driftScore = 0;
+    this.drifting = false;
+    this.boosting = false;
     this.driver.visible = false;
     this.world.setStudioVisible(false);
     for (const npc of this.traffic) npc.mesh.visible = true;
     this.placeCarOnRoad(0);
     this.yaw = roadDir(0);
-    this.built.group.rotation.y = this.yaw;
+    this.built.group.rotation.set(0, this.yaw, 0);
     const fx0 = -Math.sin(this.yaw);
     const fz0 = -Math.cos(this.yaw);
     const start = this.built.group.position;
@@ -271,8 +306,11 @@ export class ApexGame {
     this.lookZ = start.z + fz0 * 10;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, this.lookZ);
-    this.checkpoint.visible = this.mode === "career";
-    if (this.mode === "career") {
+    this.checkpoint.visible = this.mode !== "free";
+    if (this.mode === "trial") {
+      this.placeCheckpoint(TRIAL_FIRST_Z);
+      this.announce("Time trial · Clear all 5 gates as fast as you can.", 3800);
+    } else if (this.mode === "career") {
       this.placeCheckpoint(this.built.group.position.z - 380);
       this.announce("Hit the silver gates. Drift to charge nitro.", 3800);
     } else {
@@ -281,8 +319,11 @@ export class ApexGame {
     useGameStore.getState().setPhase("playing");
     useGameStore.getState().setHud({
       onFoot: false,
-      mission: this.mode === "career" ? "Reach the next gate" : "Explore the valley",
+      mission: this.mode === "trial" ? "Clear 5 gates" : this.mode === "career" ? "Reach the next gate" : "Explore the valley",
       carName: this.car().name,
+      trialSeconds: 0,
+      trialGates: 0,
+      driftScore: 0,
     });
   }
 
@@ -302,6 +343,18 @@ export class ApexGame {
     this.enterStudio();
     useGameStore.getState().setPhase("garage");
     this.persist();
+  }
+
+  rescue(): void {
+    if (!this.isDriving || useGameStore.getState().phase !== "playing") return;
+    const z = this.built.group.position.z;
+    const nearest = this.world.nearestRoad(this.built.group.position.x, z);
+    this.built.group.position.x = nearest.x;
+    this.yaw = nearest.heading;
+    this.speed = 0;
+    this.vx = 0;
+    this.vz = 0;
+    this.announce("Rescued onto the road.");
   }
 
   cycleCamera(): void {
@@ -354,7 +407,10 @@ export class ApexGame {
   private emit(x: number, y: number, z: number, spark: boolean): void {
     if (this.particles.length > 80) {
       const old = this.particles.shift();
-      if (old) this.scene.remove(old.mesh);
+      if (old) {
+        this.scene.remove(old.mesh);
+        (old.mesh.material as THREE.Material).dispose();
+      }
     }
     const mesh = new THREE.Mesh(this.particleGeo, (spark ? this.sparkMat : this.dustMat).clone());
     mesh.position.set(x, y, z);
@@ -366,6 +422,7 @@ export class ApexGame {
       vx: (Math.random() - 0.5) * 3,
       vy: 1 + Math.random() * 2,
       vz: (Math.random() - 0.5) * 3,
+      spark,
     });
   }
 
@@ -407,19 +464,19 @@ export class ApexGame {
       this.built.group.rotation.y += dt * 0.35;
       return;
     }
-    if (phase === "paused") return;
+    if (phase === "paused") {
+      if (this.input.consumed("KeyP") || this.input.consumed("Escape")) this.resume();
+      return;
+    }
+    if (phase !== "playing") return;
 
     if (this.input.consumed("KeyE") || this.input.consumed("Enter")) this.toggleVehicle();
     if (this.input.consumed("KeyC")) this.cycleCamera();
-    if (this.input.consumed("KeyP") || this.input.consumed("Escape")) this.pause();
-    if (this.input.consumed("KeyR") && this.isDriving) {
-      const z = this.built.group.position.z;
-      const n = this.world.nearestRoad(this.built.group.position.x, z);
-      this.built.group.position.x = n.x;
-      this.yaw = n.heading;
-      this.speed *= 0.4;
-      this.announce("Rescued onto the tarmac.");
+    if (this.input.consumed("KeyP") || this.input.consumed("Escape")) {
+      this.pause();
+      return;
     }
+    if (this.input.consumed("KeyR")) this.rescue();
 
     if (this.isDriving) this.stepDrive(dt);
     else this.stepWalk(dt);
@@ -500,6 +557,7 @@ export class ApexGame {
       wheel.rotation.y = -this.steerVis * 0.38;
     }
 
+    if (this.drifting) this.driftScore += driftPoints(this.speed, steer, dt);
     if (this.drifting && Math.abs(this.speed) > 10) {
       this.emit(pos.x - rx * 1.6, 0.2, pos.z - rz * 1.6, true);
       this.nitro = Math.min(1, this.nitro + dt * 0.05);
@@ -576,10 +634,34 @@ export class ApexGame {
 
   private stepCareer(): void {
     this.checkpointRing.rotation.z += 0.03;
-    if (this.mode !== "career" || !this.gameStarted || !this.isDriving) return;
+    if (!this.gameStarted) return;
+    if (this.mode === "free" || !this.isDriving) return;
     const dx = this.built.group.position.x - this.checkpoint.position.x;
     const dz = this.built.group.position.z - this.checkpoint.position.z;
     if (dx * dx + dz * dz > 81) return;
+    if (this.mode === "trial") {
+      this.trialGates++;
+      this.nitro = 1;
+      this.audio.checkpoint();
+      if (this.trialGates >= TRIAL_GATES) {
+        const best = this.save.bestTrialSeconds;
+        const record = best === null || this.trialSeconds < best;
+        if (record) this.save.bestTrialSeconds = this.trialSeconds;
+        this.save.cash += 1200;
+        this.checkpoint.visible = false;
+        useGameStore.getState().setHud({
+          trialGates: this.trialGates,
+          trialSeconds: this.trialSeconds,
+          driftScore: Math.floor(this.driftScore),
+        });
+        useGameStore.getState().setPhase("finished");
+        this.persist();
+      } else {
+        this.placeCheckpoint(TRIAL_FIRST_Z - this.trialGates * TRIAL_SPACING);
+        this.announce(`Gate ${this.trialGates}/${TRIAL_GATES} · Keep going!`);
+      }
+      return;
+    }
     const reward = 420 + this.save.level * 140;
     this.save.cash += reward;
     this.save.level += 1;
@@ -601,9 +683,10 @@ export class ApexGame {
       p.mesh.position.z += p.vz * dt;
       p.vy -= 6 * dt;
       const mat = p.mesh.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.max(0, p.life / p.max) * (mat === this.sparkMat ? 0.85 : 0.45);
+      mat.opacity = Math.max(0, p.life / p.max) * (p.spark ? 0.85 : 0.45);
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
+        mat.dispose();
         this.particles.splice(i, 1);
       }
     }
@@ -669,7 +752,11 @@ export class ApexGame {
 
   private tick(): void {
     if (this.disposed) return;
-    const delta = Math.min(this.clock.getDelta(), 0.05);
+    const elapsed = this.clock.getDelta();
+    const delta = Math.min(elapsed, 0.05);
+    if (this.mode === "trial" && useGameStore.getState().phase === "playing") {
+      this.trialSeconds += elapsed;
+    }
     this.accumulator += delta;
     let steps = 0;
     while (this.accumulator >= FIXED && steps < 5) {
@@ -714,6 +801,11 @@ export class ApexGame {
     if (kmh >= 80) gear = 4;
     if (kmh >= 115) gear = 5;
     if (kmh >= 150) gear = 6;
+    const player = this.isDriving ? this.built.group.position : this.driver.position;
+    const dx = this.checkpoint.position.x - player.x;
+    const dz = this.checkpoint.position.z - player.z;
+    const heading = this.isDriving ? this.yaw : this.driver.rotation.y;
+    const bearing = Math.atan2(-dx, -dz) - heading;
     const now = performance.now();
     const prompt =
       now < this.noticeUntil
@@ -736,6 +828,11 @@ export class ApexGame {
       prompt,
       onRoad: this.world.nearestRoad(this.built.group.position.x, this.built.group.position.z).onRoad,
       camera: this.cameraMode,
+      gateDistance: Math.round(Math.hypot(dx, dz)),
+      gateBearing: -Math.atan2(Math.sin(bearing), Math.cos(bearing)),
+      trialGates: this.trialGates,
+      trialSeconds: this.trialSeconds,
+      driftScore: Math.floor(this.driftScore),
     });
   }
 
@@ -802,6 +899,24 @@ export class ApexGame {
     this.unbindInput();
     window.removeEventListener("resize", this.boundResize);
     document.removeEventListener("visibilitychange", this.boundHide);
+    this.audio.dispose();
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    });
+    const textures = new Set<THREE.Texture>();
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value);
+      }
+      material.dispose();
+    }
+    for (const texture of textures) texture.dispose();
+    for (const geometry of geometries) geometry.dispose();
     this.renderer.dispose();
     if (window.__controlsTest) delete window.__controlsTest;
   }

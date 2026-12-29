@@ -4,7 +4,7 @@ export const SAVE_VERSION = 2;
 const SAVE_KEY = "apex-valley-save-v2";
 const BACKUP_KEY = "apex-valley-save-backup";
 
-export type GameMode = "career" | "free";
+export type GameMode = "career" | "free" | "trial";
 
 export type SaveData = {
   version: number;
@@ -14,6 +14,7 @@ export type SaveData = {
   selectedCar: string;
   bestKmh: number;
   distance: number;
+  bestTrialSeconds: number | null;
   settings: {
     master: number;
     sfx: number;
@@ -29,6 +30,7 @@ const DEFAULT_SAVE: SaveData = {
   selectedCar: "starter",
   bestKmh: 0,
   distance: 0,
+  bestTrialSeconds: null,
   settings: { master: 0.8, sfx: 0.85, shake: true },
 };
 
@@ -43,6 +45,7 @@ function migrate(raw: Record<string, unknown>): SaveData {
     selectedCar: typeof raw.selectedCar === "string" ? raw.selectedCar : "starter",
     bestKmh: Number.isFinite(raw.bestKmh) ? Number(raw.bestKmh) : 0,
     distance: Number.isFinite(raw.distance) ? Number(raw.distance) : 0,
+    bestTrialSeconds: typeof raw.bestTrialSeconds === "number" && Number.isFinite(raw.bestTrialSeconds) && raw.bestTrialSeconds > 0 ? raw.bestTrialSeconds : null,
     settings: {
       master:
         typeof raw.settings === "object" && raw.settings && Number.isFinite((raw.settings as SaveData["settings"]).master)

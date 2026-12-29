@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Pause } from "lucide-react";
+import { Camera, Pause, RotateCcw } from "lucide-react";
+import { formatTime, TRIAL_GATES } from "@/game/progress";
 import { CAR_CATALOG, getCar, topSpeedKmh } from "@/game/catalog";
 import { gameApi, useGameStore } from "@/game/store";
 
@@ -87,13 +88,23 @@ function Garage() {
           </p>
         </div>
         <div className="mode-row">
-          <button type="button" className={`mode-btn${mode === "career" ? " is-on" : ""}`} onClick={() => gameApi.setMode("career")}>
+          <button type="button" className={`mode-btn${mode === "career" ? " is-on" : ""}`} aria-pressed={mode === "career"} onClick={() => gameApi.setMode("career")}>
             Career
           </button>
-          <button type="button" className={`mode-btn${mode === "free" ? " is-on" : ""}`} onClick={() => gameApi.setMode("free")}>
+          <button type="button" className={`mode-btn${mode === "trial" ? " is-on" : ""}`} aria-pressed={mode === "trial"} onClick={() => gameApi.setMode("trial")}>
+            Time trial
+          </button>
+          <button type="button" className={`mode-btn${mode === "free" ? " is-on" : ""}`} aria-pressed={mode === "free"} onClick={() => gameApi.setMode("free")}>
             Free roam
           </button>
         </div>
+        <p className="mode-description">
+          {mode === "trial"
+            ? `Race through ${TRIAL_GATES} gates. Best time: ${save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "No record yet"}.`
+            : mode === "career"
+              ? "Clear gates to earn cash and level up."
+              : "Explore the valley and collect bonus orbs."}
+        </p>
         <div className="car-list">
           {CAR_CATALOG.map((car) => {
             const owned = save.ownedCars.includes(car.id);
@@ -120,7 +131,7 @@ function Garage() {
           })}
         </div>
         <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>
-          {mode === "career" ? "Start career" : "Start free roam"}
+          {mode === "trial" ? "Start time trial" : mode === "career" ? "Start career" : "Start free roam"}
         </button>
       </div>
       <aside className="garage-side">
@@ -172,6 +183,7 @@ function PauseMenu() {
         <button type="button" className="ghost-btn" onClick={() => gameApi.openGarage()}>
           Garage
         </button>
+        <p className="pause-help">W/S · Drive or brake<br />A/D · Steer &nbsp; Space · Drift<br />Shift · Nitro &nbsp; E · Exit or enter<br />C · Camera &nbsp; R · Rescue &nbsp; P · Pause</p>
         <div className="settings-row">
           <span>Master</span>
           <input
@@ -220,7 +232,7 @@ export function GameOverlay() {
         <>
           <div className="hud-top">
             <div className="hud-left">
-              <Chip label="Mode" value={mode === "career" ? "Career" : "Roam"} />
+              <Chip label="Mode" value={mode === "trial" ? "Trial" : mode === "career" ? "Career" : "Roam"} />
               <Chip label="Level" value={String(save.level)} />
               <Chip label="Cash" value={`$${save.cash.toLocaleString()}`} />
             </div>
@@ -230,6 +242,20 @@ export function GameOverlay() {
                 <Pause size={18} />
               </button>
               <MiniMap />
+            </div>
+          </div>
+          <div className="drive-info">
+            {mode !== "free" && (
+              <div className="objective">
+                <span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>
+                <span>{mode === "trial" ? `Gate ${Math.min(hud.trialGates + 1, TRIAL_GATES)}/${TRIAL_GATES}` : "Next gate"} · {hud.gateDistance} m</span>
+              </div>
+            )}
+            {mode === "trial" && <div className="objective">Time · {formatTime(hud.trialSeconds)}</div>}
+            <div className="objective">Drift · {hud.driftScore.toLocaleString()}</div>
+            <div className="drive-tools">
+              <button type="button" className="ghost-btn" onClick={() => gameApi.cycleCamera()} aria-label="Change camera"><Camera size={16} /> Camera</button>
+              <button type="button" className="ghost-btn" onClick={() => gameApi.rescue()} disabled={hud.onFoot} aria-label="Rescue to road"><RotateCcw size={16} /> Rescue</button>
             </div>
           </div>
           <div className={`prompt${hud.prompt ? "" : " is-hidden"}`}>{hud.prompt || hud.mission}</div>
@@ -272,6 +298,19 @@ export function GameOverlay() {
       )}
 
       {phase === "paused" && <PauseMenu />}
+      {phase === "finished" && (
+        <div className="pause">
+          <section className="pause-card results-card" aria-label="Time trial results">
+            <p className="results-label">Time trial complete</p>
+            <h2>{formatTime(hud.trialSeconds)}</h2>
+            <p>Best time · {save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "—"}</p>
+            <p>Drift score · {hud.driftScore.toLocaleString()}</p>
+            <p>Reward · $1,200</p>
+            <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Race again</button>
+            <button type="button" className="ghost-btn" onClick={() => gameApi.openGarage()}>Garage</button>
+          </section>
+        </div>
+      )}
 
       {!ready && (
         <div className="pause">

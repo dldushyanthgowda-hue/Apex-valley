@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { GameMode, SaveData } from "./save";
 import type { ActionId } from "./input";
 
-export type Phase = "garage" | "playing" | "paused";
+export type Phase = "garage" | "playing" | "paused" | "finished";
 
 export type HudState = {
   speed: number;
@@ -17,6 +17,11 @@ export type HudState = {
   carName: string;
   onRoad: boolean;
   camera: "chase" | "hood" | "far";
+  gateDistance: number;
+  gateBearing: number;
+  trialGates: number;
+  trialSeconds: number;
+  driftScore: number;
 };
 
 export type GameStore = {
@@ -47,6 +52,11 @@ const idleHud: HudState = {
   carName: "Sunset GT",
   onRoad: true,
   camera: "chase",
+  gateDistance: 0,
+  gateBearing: 0,
+  trialGates: 0,
+  trialSeconds: 0,
+  driftScore: 0,
 };
 
 export const useGameStore = create<GameStore>((set) => ({
@@ -61,6 +71,7 @@ export const useGameStore = create<GameStore>((set) => ({
     selectedCar: "starter",
     bestKmh: 0,
     distance: 0,
+    bestTrialSeconds: null,
     settings: { master: 0.8, sfx: 0.85, shake: true },
   },
   hud: idleHud,
@@ -83,6 +94,7 @@ export const gameApi = {
   setMode: (_mode: GameMode) => {},
   touch: (_id: ActionId, _down: boolean, _pointerId: number) => {},
   cycleCamera: () => {},
+  rescue: () => {},
   setSetting: (_key: "master" | "sfx" | "shake", _value: number | boolean) => {},
   toggleVehicle: () => {},
   drawMinimap: (_ctx: CanvasRenderingContext2D, _w: number, _h: number) => {},

@@ -130,6 +130,7 @@ export class World {
   private billboardTex: THREE.CanvasTexture;
   private grassTex: THREE.CanvasTexture;
   private asphaltTex: THREE.CanvasTexture;
+  private collectedChunks = new Set<number>();
 
   constructor(scene: THREE.Scene) {
     this.asphaltTex = makeNoiseTexture(128, "#2a2c2f", 900);
@@ -137,7 +138,7 @@ export class World {
     this.grassTex = makeNoiseTexture(128, "#3a6b38", 400);
     this.grassTex.repeat.set(80, 80);
     this.asphalt = new THREE.MeshStandardMaterial({
-      color: 0x2c2e32,
+      color: 0xbfc4cb,
       map: this.asphaltTex,
       roughness: 0.92,
       metalness: 0.04,
@@ -152,7 +153,7 @@ export class World {
 
     this.ground = new THREE.Mesh(
       new THREE.PlaneGeometry(14000, 14000),
-      new THREE.MeshStandardMaterial({ color: 0x3d7d38, map: this.grassTex, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0xc2d2ba, map: this.grassTex, roughness: 1 }),
     );
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.position.y = -0.08;
@@ -442,7 +443,7 @@ export class World {
 
     this.addLandmark(group, startZ);
 
-    if (hash(startZ, 11) > 0.35) {
+    if (hash(startZ, 11) > 0.35 && !this.collectedChunks.has(key)) {
       const orb = new THREE.Mesh(
         new THREE.OctahedronGeometry(1.1),
         new THREE.MeshStandardMaterial({
@@ -455,6 +456,7 @@ export class World {
       const z = startZ + 180 + hash(startZ, 12) * 200;
       orb.position.set(roadX(z) + (hash(startZ, 13) > 0.5 ? 10 : -10), 1.6, z);
       orb.userData.collect = true;
+      orb.userData.chunkKey = key;
       this.collectibles.push(orb);
       group.add(orb);
     }
@@ -465,22 +467,33 @@ export class World {
 
   ensureAround(playerZ: number): void {
     const current = Math.round(playerZ / CHUNK);
-    const keep = 4;
+    const keep = 3;
     for (let k = current - keep; k <= current + keep; k++) {
       if (!this.chunks.has(k)) this.chunks.set(k, this.buildChunk(k));
     }
     for (const [k, chunk] of this.chunks) {
       if (Math.abs(k - current) > keep + 1) {
         this.group.remove(chunk.group);
+        const geometries = new Set<THREE.BufferGeometry>();
+        const materials = new Set<THREE.Material>();
+        const shared = new Set<THREE.Material>([
+          this.asphalt, this.dirt, this.whiteLine, this.yellowLine,
+          this.dashMat, this.treeTrunk, this.treeLeaf,
+        ]);
+        const removed = new Set<THREE.Object3D>();
         chunk.group.traverse((obj) => {
+          removed.add(obj);
           const mesh = obj as THREE.Mesh;
-          if (mesh.geometry && mesh.userData.collect) {
-            this.collectibles = this.collectibles.filter((c) => c !== mesh);
-          }
-          if (mesh.geometry && mesh.geometry !== this.ground.geometry) {
-            if (!(mesh.material instanceof Array) && (mesh.material as THREE.Material)?.userData?.shared) return;
+          if (!mesh.isMesh) return;
+          geometries.add(mesh.geometry);
+          for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+            if (!shared.has(material)) materials.add(material);
           }
         });
+        this.collectibles = this.collectibles.filter((item) => !removed.has(item));
+        this.turbines = this.turbines.filter((item) => !removed.has(item));
+        for (const geometry of geometries) geometry.dispose();
+        for (const material of materials) material.dispose();
         this.chunks.delete(k);
       }
     }
@@ -505,6 +518,7 @@ export class World {
   }
 
   takeCollectible(mesh: THREE.Mesh): void {
+    if (typeof mesh.userData.chunkKey === "number") this.collectedChunks.add(mesh.userData.chunkKey);
     mesh.visible = false;
     mesh.userData.collect = false;
   }

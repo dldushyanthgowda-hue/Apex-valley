@@ -45,6 +45,9 @@ export class Input {
 
   attach(target: Window | HTMLElement = window): () => void {
     const onDown = (event: KeyboardEvent) => {
+      const element = event.target as HTMLElement | null;
+      if (element?.closest?.("input, textarea, select, [contenteditable=true]") && !["Escape", "KeyP"].includes(event.code)) return;
+      if (element?.closest?.("button") && (event.code === "Enter" || event.code === "Space")) return;
       if (GAME_CODES.has(event.code)) event.preventDefault();
       if (!event.repeat) this.edgeBuffer.push(event.code);
       this.keys.add(event.code);
@@ -63,14 +66,16 @@ export class Input {
     target.addEventListener("keydown", onDown as EventListener);
     target.addEventListener("keyup", onUp as EventListener);
     window.addEventListener("blur", clear);
-    document.addEventListener("visibilitychange", () => {
+    const onVisibilityChange = () => {
       if (document.hidden) clear();
-    });
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       target.removeEventListener("keydown", onDown as EventListener);
       target.removeEventListener("keyup", onUp as EventListener);
       window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }
 
