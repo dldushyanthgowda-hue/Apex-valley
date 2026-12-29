@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { GameMode, SaveData } from "./save";
 import type { ActionId } from "./input";
+import { STOCK, type ModId } from "./mods";
 import type { CareerResult } from "./career";
 
 export type Phase = "garage" | "playing" | "paused" | "finished" | "career" | "victory";
@@ -106,6 +107,8 @@ export const useGameStore = create<GameStore>((set) => ({
     distance: 0,
     bestTrialSeconds: null,
     careerRecords: {},
+    ownedMods: Object.values(STOCK),
+    loadout: { ...STOCK },
     settings: { master: 0.8, sfx: 0.85, shake: true },
   },
   hud: idleHud,
@@ -127,6 +130,8 @@ export const gameApi = {
   selectLevel: (_level: number) => {},
   selectCar: (_id: string) => {},
   buyCar: (_id: string) => {},
+  previewCar: (_id: string) => {},
+  equipMod: (_id: ModId) => {},
   setMode: (_mode: GameMode) => {},
   touch: (_id: ActionId, _down: boolean, _pointerId: number) => {},
   cycleCamera: () => {},

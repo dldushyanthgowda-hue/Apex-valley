@@ -1,3 +1,4 @@
+import type { ModId } from "./mods";
 export type Medal = "gold" | "silver" | "bronze";
 export type CareerRecord = { medal: Medal; seconds: number };
 export type CareerLevel = {
@@ -20,7 +21,8 @@ export type CareerResult = {
   collisions: number;
   driftScore: number;
   reward: number;
-  box: { cash: number; carId?: string } | null;
+  box: { cash: number; carId?: string; modId?: ModId } | null;
+  alreadyRewarded?: boolean;
   place: number;
   damage: number;
   won: boolean;

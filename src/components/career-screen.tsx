@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Lock, Trophy, Gift, Flag, Route, ChevronRight } from "lucide-react";
 import { CAREER_LEVELS, LEVELS_PER_SESSION, SESSION_COUNT } from "@/game/career";
+import { MODS } from "@/game/mods";
 import { getCar } from "@/game/catalog";
 import { TrackMap } from "./track-map";
 import { formatTime } from "@/game/progress";
@@ -65,7 +66,7 @@ export function CareerScreen() {
         <div>
           <p className="eyebrow">Selected route</p>
           <h2>{level.name}</h2>
-          <p>{level.length.toLocaleString()} m · {level.special ? `Duel: ${level.rival}` : "3 rivals"} · Gold target {formatTime(level.targetSeconds)} · ${level.reward.toLocaleString()} reward</p>
+          <p>{level.length.toLocaleString()} m · {level.special ? `Duel: ${level.rival}` : "3 rivals"} · Gold target {formatTime(level.targetSeconds)} · {save.careerRecords[level.id] ? "Reward collected" : `$${level.reward.toLocaleString()} first-win reward`}</p>
         </div>
         <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Start level {level.round} <ChevronRight size={18} /></button>
       </footer>
@@ -106,6 +107,7 @@ export function VictoryScreen() {
           <span>Drift <strong>{result.driftScore.toLocaleString()}</strong></span>
           <span>Reward <strong>${result.reward.toLocaleString()}</strong></span>
         </div>
+        {result.alreadyRewarded && result.won && <p>Level reward already collected. Your best record can still improve.</p>}
         {result.box && (
           <div className={`prize-box ${boxState}`}>
             <div className="box-art" aria-hidden="true"><Gift size={42} /></div>
@@ -114,7 +116,7 @@ export function VictoryScreen() {
             {boxState === "revealed" && (
               <div className="prize-reveal" role="status">
                 <strong>Prize revealed!</strong>
-                <p>${result.box.cash.toLocaleString()} bonus{result.box.carId ? ` + ${getCar(result.box.carId).name}` : ""}</p>
+                <p>${result.box.cash.toLocaleString()} bonus{result.box.carId ? ` + ${getCar(result.box.carId).name}` : ""}{result.box.modId ? ` + ${MODS.find(m=>m.id===result.box?.modId)?.name}` : ""}</p>
               </div>
             )}
           </div>

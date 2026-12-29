@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { MODS, firstWinReward, tunedCar, type ModId } from "./mods";
 import { getCar, type CarDef } from "./catalog";
 import { Input } from "./input";
-import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox, impactDamage, damageSpeedFactor } from "./career";
+import { CAREER_LEVELS, betterRecord, gradeCareer, impactDamage, damageSpeedFactor } from "./career";
 import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
 import { RaceVenue } from "./race-venue";
 import { Circuit } from "./circuit";
@@ -149,7 +150,7 @@ export class ApexGame {
     this.world = new World(this.scene);
     this.world.ensureAround(0);
 
-    this.built = createCarMesh(getCar(this.save.selectedCar));
+    this.built = createCarMesh(this.car(), this.save.loadout.skin);
     this.scene.add(this.built.group);
     this.driver = createDriver();
     this.driver.visible = false;
@@ -220,6 +221,8 @@ export class ApexGame {
     gameApi.selectLevel = (level) => this.selectLevel(level);
     gameApi.selectCar = (id) => this.selectCar(id);
     gameApi.buyCar = (id) => this.buyCar(id);
+    gameApi.previewCar = (id) => this.replaceCar(tunedCar(getCar(id), this.save.loadout));
+    gameApi.equipMod = (id) => this.equipMod(id);
     gameApi.setMode = (mode) => this.setMode(mode);
     gameApi.touch = (id, down, pointerId) => this.input.setTouch(id, down, pointerId);
     gameApi.toggleVehicle = () => this.toggleVehicle();
@@ -230,11 +233,11 @@ export class ApexGame {
   }
 
   private car(): CarDef {
-    return getCar(this.save.selectedCar);
+    return tunedCar(getCar(this.save.selectedCar), this.save.loadout);
   }
 
   private pushSave(): void {
-    useGameStore.getState().setSave({ ...this.save, ownedCars: [...this.save.ownedCars] });
+    useGameStore.getState().setSave({ ...this.save, ownedCars: [...this.save.ownedCars], ownedMods: [...this.save.ownedMods], loadout: {...this.save.loadout} });
   }
 
   private announce(text: string, ms = 2800): void {
@@ -255,7 +258,7 @@ export class ApexGame {
 
   private replaceCar(def: CarDef): void {
     const previous = this.built;
-    const next = createCarMesh(def);
+    const next = createCarMesh(def, this.save.loadout.skin);
     next.group.position.copy(previous.group.position);
     next.group.rotation.copy(previous.group.rotation);
     this.scene.remove(previous.group);
@@ -270,7 +273,19 @@ export class ApexGame {
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
     });
     for (const geometry of geometries) geometry.dispose();
-    for (const material of materials) material.dispose();
+    for (const material of materials) {
+      const map = (material as THREE.MeshStandardMaterial).map;
+      map?.dispose();
+      material.dispose();
+    }
+  }
+
+  equipMod(id: ModId): void {
+    const mod = MODS.find(m=>m.id===id);
+    if (!mod || !this.save.ownedMods.includes(id)) return;
+    this.save.loadout[mod.slot] = id;
+    this.replaceCar(this.car());
+    this.persist();
   }
 
   selectCar(id: string): void {
@@ -291,7 +306,7 @@ export class ApexGame {
     this.save.cash -= def.price;
     this.save.ownedCars.push(id);
     this.save.selectedCar = id;
-    this.replaceCar(def);
+    this.replaceCar(this.car());
     this.audio.unlock();
     this.audio.buy();
     this.persist();
@@ -307,6 +322,7 @@ export class ApexGame {
   }
 
   startDrive(): void {
+    this.replaceCar(this.car());
     this.audio.unlock();
     this.gameStarted = true;
     this.isDriving = true;
@@ -364,13 +380,11 @@ export class ApexGame {
       const level = CAREER_LEVELS[this.careerLevel - 1];
       this.setupRace();
       this.announce(level.special ? `Rival duel · Beat ${level.rival} to the finish!` : "Race to the finish. Avoid barriers and overtake rivals.", 3800);
-    } else {
-      this.announce("Free roam. Collect orbs, then E to return to the car.", 3400);
     }
     useGameStore.getState().setPhase("playing");
     useGameStore.getState().setHud({
       onFoot: false,
-      mission: this.mode === "trial" ? "Clear 5 gates" : this.mode === "career" ? "Race to the finish" : "Explore the valley",
+      mission: this.mode === "trial" ? "Clear 5 gates" : this.mode === "career" ? "Race to the finish" : "Race to the finish",
       carName: this.car().name,
       trialSeconds: 0,
       trialGates: 0,
@@ -440,6 +454,7 @@ export class ApexGame {
   private enterStudio(): void {
     this.world.setStudioVisible(true);
     this.clearRace();
+    this.replaceCar(this.car());
     this.built.group.position.set(0, 420, 0);
     this.built.group.rotation.set(0, 0.4, 0);
     this.driver.visible = false;
@@ -921,12 +936,18 @@ export class ApexGame {
     const level = CAREER_LEVELS[this.careerLevel - 1];
     const won = place === 1;
     const medal = gradeCareer(this.careerSeconds, this.careerCollisions, level.targetSeconds);
-    const box = won ? prizeBox(medal, level, this.save.ownedCars) : null;
+    const alreadyRewarded = Boolean(this.save.careerRecords[level.id]);
+    let box: {cash:number; carId?:string; modId?:ModId} | null = null;
     if (won) {
-      this.save.careerRecords[level.id] = betterRecord(this.save.careerRecords[level.id], { medal, seconds: this.careerSeconds });
+      box = firstWinReward(level.id, level.reward, alreadyRewarded, this.save.ownedMods, this.save.ownedCars);
+      if (box) {
+        this.save.cash += box.cash;
+        if (box.modId) this.save.ownedMods.push(box.modId);
+        if (box.carId) this.save.ownedCars.push(box.carId);
+      }
+      const record = { medal, seconds: this.careerSeconds };
+      this.save.careerRecords[level.id] = betterRecord(this.save.careerRecords[level.id], record);
       this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
-      this.save.cash += level.reward + (box?.cash ?? 0);
-      if (box?.carId && !this.save.ownedCars.includes(box.carId)) this.save.ownedCars.push(box.carId);
       this.audio.checkpoint();
       this.audio.celebrate();
       this.venue?.celebrate(-level.length);
@@ -935,7 +956,7 @@ export class ApexGame {
     const store = useGameStore.getState();
     store.setCareerResult({
       level: level.id, medal, seconds: this.careerSeconds, collisions: this.careerCollisions,
-      driftScore: Math.floor(this.driftScore), reward: won ? level.reward : 0, box,
+      driftScore: Math.floor(this.driftScore), reward: box?.cash ?? 0, box, alreadyRewarded,
       place, damage: Math.round(this.damage), won,
     });
     this.gameStarted = false;
@@ -1087,7 +1108,7 @@ export class ApexGame {
         425.4,
         Math.cos(this.built.group.rotation.y * 0.35) * 11 + 4,
       );
-      this.camera.lookAt(window.innerWidth > 600 ? -3 : 0, window.innerWidth > 600 ? 421.5 : 414, 0);
+      this.camera.lookAt(0, window.innerWidth > 700 ? 421.5 : 414, 0);
     }
 
     const speedNorm = Math.min(1, Math.abs(this.speed) / this.car().maxSpeed);

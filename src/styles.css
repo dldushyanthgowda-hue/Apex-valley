@@ -928,3 +928,73 @@
   .garage-side .spec { padding: 10px; }
   .garage-side .hud-chip, .garage-side .help { display: none; }
 }
+
+.showroom {
+  position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto;
+  padding: 18px clamp(14px,3vw,42px) max(18px,env(safe-area-inset-bottom));
+  gap: 12px; color: #f4fff5; pointer-events: none !important;
+}
+.showroom-top, .showroom-bottom, .mod-panel { pointer-events: auto; }
+.showroom-top, .showroom-bottom {
+  background: rgba(8,37,23,.94); border: 1px solid #397254;
+  border-radius: 16px; box-shadow: 0 8px 30px #05201355;
+}
+.showroom-top { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; gap: 10px; }
+.showroom-top nav { display: flex; gap: 6px; }
+.showroom-top button, .car-carousel button, .mod-tabs button, .mod-options button {
+  border: 1px solid #397254; background: #123c2b; color: #f4fff5; border-radius: 10px;
+}
+.showroom-top button { display: flex; align-items: center; gap: 7px; padding: 10px 15px; font-weight: 600; }
+.showroom-top button:hover, .showroom-top .nav-active { background: #b0f9bd; color: #09251a; }
+.showroom-logo { font: 700 clamp(1.3rem,3vw,2.3rem)/1 var(--font-display); letter-spacing: .09em; white-space: nowrap; }
+.showroom-main { min-height: 0; display: flex; justify-content: flex-end; align-items: center; }
+.mod-panel {
+  width: clamp(220px,24vw,330px); max-height: 100%; overflow: auto; touch-action: pan-y;
+  background: rgba(9,39,25,.94); border: 1px solid #397254; border-radius: 18px; padding: 15px;
+}
+.mod-heading, .showroom-stats > div { display: flex; gap: 8px; align-items: center; color: #b0f9bd; }
+.mod-heading h2 { font: 700 1.35rem var(--font-display); margin: 0; }
+.mod-sub { font-size: .8rem; color: #cde7d5; margin: 4px 0 12px; }
+.mod-tabs { display: grid; grid-template-columns: repeat(2,1fr); gap: 5px; }
+.mod-tabs button { padding: 7px 4px; text-transform: capitalize; font-size: .8rem; }
+.mod-tabs .active { background: #b0f9bd; color: #09251a; }
+.mod-options { display: grid; gap: 5px; margin-top: 9px; }
+.mod-options button { padding: 8px; display: flex; text-align: left; align-items: center; justify-content: space-between; gap: 6px; }
+.mod-options button:disabled { opacity: .63; cursor: not-allowed; }
+.mod-options .equipped { border-color: #83ee9c; }
+.mod-options strong, .mod-options small { display: block; }
+.mod-options strong { font-size: .85rem; }
+.mod-options small, .equip-text { font-size: .69rem; color: #cde7d5; }
+.showroom-stats { border-top: 1px solid #397254; margin-top: 12px; padding-top: 10px; }
+.showroom-stats > div { font-weight: 600; font-size: .85rem; }
+.showroom-stats p { display: flex; justify-content: space-between; font-size: .78rem; color: #cde7d5; margin: 5px 0; }
+.showroom-bottom { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 12px 16px; }
+.purchase-info { display: flex; align-items: flex-start; flex-direction: column; gap: 3px; }
+.purchase-info > span { font: 700 1.25rem var(--font-display); }
+.purchase-info .primary-btn { width: auto; height: 38px; margin: 0; padding: 0 14px; letter-spacing: .06em; }
+.purchase-info small, .bottom-tip { font-size: .72rem; color: #cde7d5; }
+.car-carousel { display: flex; align-items: center; gap: 12px; font: 600 .85rem var(--font-mono); }
+.car-carousel button { width: 42px; height: 42px; display: grid; place-items: center; }
+.car-carousel button:hover { background: #b0f9bd; color: #09251a; }
+.bottom-tip { text-align: right; }
+@media(max-width:700px) {
+  .showroom { padding: 8px; gap: 6px; grid-template-rows: auto minmax(0,1fr) auto; }
+  .showroom-top { padding: 6px 8px; }
+  .showroom-top button { padding: 7px; font-size: .75rem; gap: 4px; }
+  .showroom-top button svg { width: 14px; }
+  .showroom-main { align-items: flex-end; }
+  .mod-panel { width: 100%; max-height: 44%; padding: 8px; }
+  .mod-heading h2 { font-size: 1rem; }
+  .mod-sub { display: none; }
+  .mod-tabs { grid-template-columns: repeat(4,1fr); margin-top: 4px; }
+  .showroom-stats { display: none; }
+  .mod-options { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .mod-options button { padding: 5px; }
+  .showroom-bottom { grid-template-columns: 1fr auto; padding: 8px; gap: 4px; }
+  .bottom-tip { display: none; }
+  .car-carousel { gap: 5px; }
+  .car-carousel button { width: 32px; height: 34px; }
+}
+@media(max-width:700px) {
+  .showroom-stats { display: block; }
+}

@@ -1,3 +1,4 @@
+import { MODS, STOCK, MOD_SLOTS, type Loadout, type ModId } from "./mods";
 import { CAR_CATALOG } from "./catalog";
 import { CAREER_LEVELS, type CareerRecord } from "./career";
 
@@ -5,7 +6,7 @@ export const SAVE_VERSION = 2;
 const SAVE_KEY = "apex-valley-save-v2";
 const BACKUP_KEY = "apex-valley-save-backup";
 
-export type GameMode = "career" | "free" | "trial";
+export type GameMode = "career" | "trial";
 
 export type SaveData = {
   version: number;
@@ -17,6 +18,8 @@ export type SaveData = {
   distance: number;
   bestTrialSeconds: number | null;
   careerRecords: Record<number, CareerRecord>;
+  ownedMods: ModId[];
+  loadout: Loadout;
   settings: {
     master: number;
     sfx: number;
@@ -34,6 +37,8 @@ const DEFAULT_SAVE: SaveData = {
   distance: 0,
   bestTrialSeconds: null,
   careerRecords: {},
+  ownedMods: Object.values(STOCK),
+  loadout: { ...STOCK },
   settings: { master: 0.8, sfx: 0.85, shake: true },
 };
 
@@ -49,6 +54,8 @@ function migrate(raw: Record<string, unknown>): SaveData {
     bestKmh: Number.isFinite(raw.bestKmh) ? Number(raw.bestKmh) : 0,
     distance: Number.isFinite(raw.distance) ? Number(raw.distance) : 0,
     careerRecords: {},
+    ownedMods: [...Object.values(STOCK)],
+    loadout: { ...STOCK },
     bestTrialSeconds: typeof raw.bestTrialSeconds === "number" && Number.isFinite(raw.bestTrialSeconds) && raw.bestTrialSeconds > 0 ? raw.bestTrialSeconds : null,
     settings: {
       master:
@@ -67,6 +74,15 @@ function migrate(raw: Record<string, unknown>): SaveData {
     version: SAVE_VERSION,
   };
 
+  if (Array.isArray(raw.ownedMods)) {
+    next.ownedMods = [...new Set([...Object.values(STOCK), ...raw.ownedMods.filter((id): id is ModId => MODS.some(m=>m.id===id))])];
+  }
+  if (raw.loadout && typeof raw.loadout === "object") {
+    const saved = raw.loadout as Loadout;
+    for (const slot of MOD_SLOTS) {
+      if (next.ownedMods.includes(saved[slot]) && MODS.some(m=>m.id===saved[slot] && m.slot===slot)) next.loadout[slot] = saved[slot];
+    }
+  }
   next.level = Math.min(CAREER_LEVELS.length, Math.floor(next.level));
   if (raw.careerRecords && typeof raw.careerRecords === "object") {
     for (const level of CAREER_LEVELS) {

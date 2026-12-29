@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Camera, Pause, RotateCcw } from "lucide-react";
 import { formatTime, TRIAL_GATES } from "@/game/progress";
-import { CAR_CATALOG, getCar, topSpeedKmh } from "@/game/catalog";
+import { Showroom } from "./showroom";
 import { gameApi, useGameStore } from "@/game/store";
 import { CAREER_LEVELS } from "@/game/career";
 import { CareerScreen, VictoryScreen } from "./career-screen";
@@ -74,107 +74,6 @@ function MiniMap() {
   return <canvas ref={canvasRef} className="minimap" width={160} height={160} aria-label="Minimap" />;
 }
 
-function Garage() {
-  const save = useGameStore((s) => s.save);
-  const mode = useGameStore((s) => s.mode);
-  const selected = getCar(save.selectedCar);
-
-  return (
-    <section className="garage" aria-label="Garage">
-      <div>
-        <div className="brand">
-          <span className="brand-kicker">AV / RACING CHAMPIONSHIP</span>
-          <h1>APEX VALLEY</h1>
-          <p>Open-world arcade driving. Race rivals, build your garage, and master the valley.</p>
-          <p className="stash">
-            ${save.cash.toLocaleString()} · Level {save.level} · {save.ownedCars.length} cars
-          </p>
-        </div>
-        <div className="mode-row" aria-label="Game modes">
-          <button type="button" className={`mode-btn${mode === "career" ? " is-on" : ""}`} aria-pressed={mode === "career"} onClick={() => gameApi.setMode("career")}>
-            Career
-          </button>
-          <button type="button" className={`mode-btn${mode === "trial" ? " is-on" : ""}`} aria-pressed={mode === "trial"} onClick={() => gameApi.setMode("trial")}>
-            Time trial
-          </button>
-          <button type="button" className={`mode-btn${mode === "free" ? " is-on" : ""}`} aria-pressed={mode === "free"} onClick={() => gameApi.setMode("free")}>
-            Free roam
-          </button>
-        </div>
-        <p className="mode-description">
-          {mode === "trial"
-            ? `Race through ${TRIAL_GATES} gates. Best time: ${save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "No record yet"}.`
-            : mode === "career"
-              ? "Race rivals across 100 seasons. Every fifth level features a rival duel."
-              : "Explore the valley and collect bonus orbs."}
-        </p>
-        <div className="car-list">
-          {CAR_CATALOG.map((car) => {
-            const owned = save.ownedCars.includes(car.id);
-            const on = save.selectedCar === car.id;
-            return (
-              <button
-                key={car.id}
-                type="button"
-                className={`car-card${on ? " is-on" : ""}`}
-                onClick={() => (owned ? gameApi.selectCar(car.id) : gameApi.buyCar(car.id))}
-              >
-                <span className="swatch" style={{ background: `#${car.color.toString(16).padStart(6, "0")}` }} />
-                <div>
-                  <h2>{car.name}</h2>
-                  <p>
-                    {car.description} · {topSpeedKmh(car)} km/h
-                  </p>
-                </div>
-                <strong>
-                  {on ? "Selected" : owned ? "Select" : `$${car.price.toLocaleString()}`}
-                </strong>
-              </button>
-            );
-          })}
-        </div>
-        <button type="button" className="primary-btn" onClick={() => mode === "career" ? gameApi.openCareer() : gameApi.startDrive()}>
-          {mode === "trial" ? "Start time trial" : mode === "career" ? "Career levels" : "Start free roam"}
-        </button>
-      </div>
-      <aside className="garage-side">
-        <div className="garage-display-label"><span>VEHICLE SHOWROOM</span><strong>{selected.name}</strong></div>
-        <div className="hud-chip">
-          <span>Garage</span>
-          <strong>
-            ${save.cash.toLocaleString()} · L{save.level}
-          </strong>
-        </div>
-        <article className="spec">
-          <h3>{selected.name}</h3>
-          <p>{selected.description}</p>
-          <div className="bar">
-            Speed
-            <i>
-              <b style={{ width: `${(selected.maxSpeed / 62) * 100}%` }} />
-            </i>
-          </div>
-          <div className="bar">
-            Punch
-            <i>
-              <b style={{ width: `${(selected.acceleration / 26) * 100}%` }} />
-            </i>
-          </div>
-          <div className="bar">
-            Grip
-            <i>
-              <b style={{ width: `${(selected.handling / 2.05) * 100}%` }} />
-            </i>
-          </div>
-        </article>
-        <p className="help">
-          W throttle · S brake · A/D steer · Space drift · Shift nitro · E exit · C camera · R rescue · P pause
-        </p>
-      </aside>
-    </section>
-  );
-}
-
 function PauseMenu() {
   const save = useGameStore((s) => s.save);
   return (
@@ -230,7 +129,7 @@ export function GameOverlay() {
 
   return (
     <div className="overlay">
-      {phase === "garage" && <Garage />}
+      {phase === "garage" && <Showroom />}
       {phase === "career" && <CareerScreen />}
       {phase === "victory" && <VictoryScreen />}
 
@@ -240,7 +139,7 @@ export function GameOverlay() {
           {hud.raceCountdown > 0 && <div className="race-countdown" role="status">{hud.raceCountdown}</div>}
           <div className="hud-top">
             <div className="hud-left">
-              <Chip label="Mode" value={mode === "trial" ? "Trial" : mode === "career" ? "Career" : "Roam"} />
+              <Chip label="Mode" value={mode === "trial" ? "Trial" : "Career"} />
               <Chip label="Level" value={String(save.level)} />
               <Chip label="Cash" value={`$${save.cash.toLocaleString()}`} />
             </div>

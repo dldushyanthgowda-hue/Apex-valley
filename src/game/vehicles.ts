@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { ModId } from "./mods";
 import type { CarDef } from "./catalog";
 
 export type BuiltCar = {
@@ -51,7 +52,7 @@ function makeWheel(black: THREE.Material, rimColor: number): THREE.Group {
   return wheel;
 }
 
-export function createCarMesh(def: CarDef): BuiltCar {
+export function createCarMesh(def: CarDef, skin: ModId = "stock-skin"): BuiltCar {
   const group = new THREE.Group();
   group.name = "player-car";
   const bodyMat = mat(def.color, { metalness: 0.58, roughness: 0.28 });
@@ -159,6 +160,28 @@ export function createCarMesh(def: CarDef): BuiltCar {
     if (front) frontWheels.push(wheel);
   }
 
+  if (skin === "tiger-skin" || skin === "circuit-skin") {
+    const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#f1e8c7";
+    if (skin === "tiger-skin") {
+      for (let i=0;i<5;i++) {
+        const y=20+i*48;
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(115,y+17); ctx.lineTo(0,y+36); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(256,y+5); ctx.lineTo(143,y+29); ctx.lineTo(256,y+41); ctx.fill();
+      }
+    } else {
+      ctx.fillRect(90,0,25,256); ctx.fillRect(141,0,25,256);
+      ctx.fillRect(82,0,4,256); ctx.fillRect(170,0,4,256);
+    }
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    const decal = new THREE.MeshStandardMaterial({map:texture, transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, roughness:0.5});
+    const hood = new THREE.Mesh(new THREE.PlaneGeometry(3.7,2.3),decal);
+    hood.rotation.x = -Math.PI/2; hood.position.set(0,1.82 + cabinLift*0.15,-2.48*length);
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(3.3,2.7),decal);
+    roof.rotation.x = -Math.PI/2; roof.position.set(0,2.74+cabinLift+(style==="super"?0.18:0),0.48);
+    group.add(hood,roof);
+  }
   group.scale.set(...def.scale);
   return { group, wheels, frontWheels, bodyMat, accentMat };
 }
