@@ -106,6 +106,7 @@ export class ApexGame {
   disposed = false;
   unbindInput: () => void;
   private boundResize: () => void;
+  private mobileResizeObserver: ResizeObserver | null = null;
   private boundHide: () => void;
   private rafStop: (() => void) | null = null;
 
@@ -193,6 +194,10 @@ export class ApexGame {
       }
     };
     window.addEventListener("resize", this.boundResize);
+    if (window.matchMedia("(pointer: coarse) and (hover: none)").matches && typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+      this.mobileResizeObserver = new ResizeObserver(this.boundResize);
+      this.mobileResizeObserver.observe(canvas.parentElement);
+    }
     document.addEventListener("visibilitychange", this.boundHide);
     this.resize();
 
@@ -468,7 +473,7 @@ export class ApexGame {
     this.checkpoint.visible = false;
     for (const npc of this.traffic) npc.mesh.visible = false;
     this.camera.position.set(9.5, 425.5, 12.5);
-    this.camera.lookAt(window.innerWidth > 600 ? -4 : 0, 421.6, 0);
+    this.camera.lookAt(this.displayWidth() > 600 ? -4 : 0, 421.6, 0);
     this.camX = this.camera.position.x;
     this.camY = this.camera.position.y;
     this.camZ = this.camera.position.z;
@@ -1127,7 +1132,7 @@ export class ApexGame {
         425.4,
         Math.cos(this.built.group.rotation.y * 0.35) * 11 + 4,
       );
-      this.camera.lookAt(0, window.innerWidth > 700 ? 421.5 : 414, 0);
+      this.camera.lookAt(0, this.displayWidth() > 700 ? 421.5 : 414, 0);
     }
 
     const speedNorm = Math.min(1, Math.abs(this.speed) / this.car().maxSpeed);
@@ -1272,6 +1277,11 @@ export class ApexGame {
     ctx.fill();
   }
 
+  private displayWidth(): number {
+    if (!window.matchMedia("(pointer: coarse) and (hover: none)").matches) return window.innerWidth;
+    return this.renderer.domElement.parentElement?.clientWidth || window.innerWidth;
+  }
+
   resize(): void {
     const canvas = this.renderer.domElement;
     const parent = canvas.parentElement;
@@ -1287,6 +1297,7 @@ export class ApexGame {
     this.rafStop?.();
     this.unbindInput();
     window.removeEventListener("resize", this.boundResize);
+    this.mobileResizeObserver?.disconnect();
     document.removeEventListener("visibilitychange", this.boundHide);
     this.audio.dispose();
     this.venue?.dispose();
