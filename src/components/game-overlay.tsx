@@ -84,7 +84,7 @@ function Garage() {
       <div>
         <div className="brand">
           <h1>APEX VALLEY</h1>
-          <p>Open-world arcade driving. Build a garage, drift the valley, chase the next gate.</p>
+          <p>Open-world arcade driving. Race rivals, build your garage, and master the valley.</p>
           <p className="stash">
             ${save.cash.toLocaleString()} · Level {save.level} · {save.ownedCars.length} cars
           </p>
@@ -104,7 +104,7 @@ function Garage() {
           {mode === "trial"
             ? `Race through ${TRIAL_GATES} gates. Best time: ${save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "No record yet"}.`
             : mode === "career"
-              ? "Clear gates to earn cash and level up."
+              ? "Race rivals across 100 sessions. Every fifth level features a rival duel."
               : "Explore the valley and collect bonus orbs."}
         </p>
         <div className="car-list">
@@ -234,6 +234,8 @@ export function GameOverlay() {
 
       {phase === "playing" && (
         <>
+          {hud.boosting && <div className="boost-effect" aria-hidden="true" />}
+          {hud.raceCountdown > 0 && <div className="race-countdown" role="status">{hud.raceCountdown}</div>}
           <div className="hud-top">
             <div className="hud-left">
               <Chip label="Mode" value={mode === "trial" ? "Trial" : mode === "career" ? "Career" : "Roam"} />
@@ -250,12 +252,26 @@ export function GameOverlay() {
           </div>
           <div className="drive-info">
             {mode === "career" && (
-              <div className="objective">Level {useGameStore.getState().selectedLevel} · Gates {hud.careerGates}/{CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].gates}</div>
+              <div className="objective">Session {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].session} · Level {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].round} · Place {hud.racePlace}/4</div>
             )}
-            {mode !== "free" && (
+            {mode === "career" && (
+              <>
+                <div className="objective"><span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>Distance · {Math.min(hud.raceDistance, hud.raceLength)}/{hud.raceLength} m</div>
+                <div className="objective">Damage · {hud.damage}%</div>
+                {hud.specialRace && (
+                  <div className="objective rival-label">
+                    Rival · {hud.rivalName}
+                    <span className="rival-meter" aria-label={`Rival condition ${100 - hud.rivalDamage}%`}>
+                      <i style={{ width: `${100 - hud.rivalDamage}%` }} />
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+            {mode === "trial" && (
               <div className="objective">
                 <span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>
-                <span>{mode === "trial" ? `Gate ${Math.min(hud.trialGates + 1, TRIAL_GATES)}/${TRIAL_GATES}` : "Next gate"} · {hud.gateDistance} m</span>
+                <span>{`Gate ${Math.min(hud.trialGates + 1, TRIAL_GATES)}/${TRIAL_GATES}` } · {hud.gateDistance} m</span>
               </div>
             )}
             {mode === "trial" && <div className="objective">Time · {formatTime(hud.trialSeconds)}</div>}
@@ -266,6 +282,10 @@ export function GameOverlay() {
               <button type="button" className="ghost-btn" onClick={() => gameApi.rescue()} disabled={hud.onFoot} aria-label="Rescue to road"><RotateCcw size={16} /> Rescue</button>
             </div>
           </div>
+          {hud.impact && <>
+            <div className="impact-flash" aria-hidden="true" />
+            <div className="impact-alert" role="status">{hud.impact} · {hud.damage}% damage</div>
+          </>}
           <div className={`prompt${hud.prompt ? "" : " is-hidden"}`}>{hud.prompt || hud.mission}</div>
           <div className="hud-bottom">
             <div className="speedo">

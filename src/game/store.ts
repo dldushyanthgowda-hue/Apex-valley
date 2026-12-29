@@ -26,6 +26,15 @@ export type HudState = {
   careerGates: number;
   careerSeconds: number;
   careerTarget: number;
+  racePlace: number;
+  raceDistance: number;
+  raceLength: number;
+  damage: number;
+  impact: string;
+  rivalName: string;
+  specialRace: boolean;
+  raceCountdown: number;
+  rivalDamage: number;
 };
 
 export type GameStore = {
@@ -68,6 +77,15 @@ const idleHud: HudState = {
   careerGates: 0,
   careerSeconds: 0,
   careerTarget: 0,
+  racePlace: 1,
+  raceDistance: 0,
+  raceLength: 0,
+  damage: 0,
+  impact: "",
+  rivalName: "",
+  specialRace: false,
+  raceCountdown: 0,
+  rivalDamage: 0,
 };
 
 export const useGameStore = create<GameStore>((set) => ({

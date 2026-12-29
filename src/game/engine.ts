@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { getCar, type CarDef } from "./catalog";
 import { Input } from "./input";
-import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox } from "./career";
+import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox, impactDamage, damageSpeedFactor } from "./career";
+import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
 import { driftPoints, TRIAL_GATES, TRIAL_FIRST_Z, TRIAL_SPACING } from "./progress";
 import { GameAudio } from "./audio";
 import { loadSave, saveGame, type GameMode, type SaveData } from "./save";
 import { gameApi, useGameStore } from "./store";
-import { World, roadX, roadDir, ROAD_WIDTH, secondaryX, pathDir } from "./world";
+import { World, roadX, roadDir, ROAD_WIDTH, secondaryX, pathDir, setCourseSeed } from "./world";
 import { createCarMesh, createDriver, createTrafficCar, type BuiltCar } from "./vehicles";
 
 const FIXED = 1 / 60;
@@ -19,6 +20,9 @@ type Traffic = {
   lane: number;
   path: "main" | "side";
 };
+
+type RaceRival = RivalPlan & { mesh: THREE.Group; z: number; speed: number; cooldown: number; finished: boolean; damage: number };
+type RaceBarrier = { mesh: THREE.Group; z: number; lane: number; hit: boolean };
 
 type Particle = {
   mesh: THREE.Mesh;
@@ -75,6 +79,16 @@ export class ApexGame {
   careerGates = 0;
   careerSeconds = 0;
   careerCollisions = 0;
+  raceRivals: RaceRival[] = [];
+  raceBarriers: RaceBarrier[] = [];
+  raceScenery = new THREE.Group();
+  raceFinish = new THREE.Group();
+  courseSeed = 0;
+  damage = 0;
+  impactText = "";
+  impactUntil = 0;
+  impactCooldown = 0;
+  raceCountdown = 0;
   distance = 0;
   lookX = 0;
   lookY = 1.3;
@@ -154,6 +168,9 @@ export class ApexGame {
     this.checkpoint.add(this.checkpointRing, base);
     this.checkpoint.visible = false;
     this.scene.add(this.checkpoint);
+    this.buildRaceFinish();
+    this.scene.add(this.raceScenery);
+    this.scene.add(this.raceFinish);
 
     this.yaw = roadDir(0);
     this.placeCarOnRoad(0);
@@ -298,12 +315,27 @@ export class ApexGame {
     this.careerSeconds = 0;
     this.careerCollisions = 0;
     this.careerLevel = useGameStore.getState().selectedLevel;
+    this.damage = 0;
+    this.impactText = "";
+    this.impactUntil = 0;
+    this.impactCooldown = 0;
+    this.raceCountdown = this.mode === "career" ? 3 : 0;
+    const seed = this.mode === "career" ? this.careerLevel : 0;
+    if (seed !== this.courseSeed) {
+      this.courseSeed = seed;
+      setCourseSeed(seed);
+      this.world.resetCourse();
+    }
+    this.clearRace();
+    const theme = this.world.setTheme(this.mode === "career" ? CAREER_LEVELS[this.careerLevel - 1].session : 1);
+    this.scene.background = new THREE.Color(theme);
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.setHex(theme);
     useGameStore.getState().setCareerResult(null);
     this.drifting = false;
     this.boosting = false;
     this.driver.visible = false;
     this.world.setStudioVisible(false);
-    for (const npc of this.traffic) npc.mesh.visible = true;
+    for (const npc of this.traffic) npc.mesh.visible = this.mode !== "career";
     this.placeCarOnRoad(0);
     this.yaw = roadDir(0);
     this.built.group.rotation.set(0, this.yaw, 0);
@@ -318,21 +350,21 @@ export class ApexGame {
     this.lookZ = start.z + fz0 * 10;
     this.camera.position.set(this.camX, this.camY, this.camZ);
     this.camera.lookAt(this.lookX, this.lookY, this.lookZ);
-    this.checkpoint.visible = this.mode !== "free";
+    this.checkpoint.visible = this.mode === "trial";
     if (this.mode === "trial") {
       this.placeCheckpoint(TRIAL_FIRST_Z);
       this.announce("Time trial · Clear all 5 gates as fast as you can.", 3800);
     } else if (this.mode === "career") {
-      this.placeCheckpoint(-280);
       const level = CAREER_LEVELS[this.careerLevel - 1];
-      this.announce(`Level ${level.id} · Clear ${level.gates} gates to finish.`, 3800);
+      this.setupRace();
+      this.announce(level.special ? `Rival duel · Beat ${level.rival} to the finish!` : "Race to the finish. Avoid barriers and overtake rivals.", 3800);
     } else {
       this.announce("Free roam. Collect orbs, then E to return to the car.", 3400);
     }
     useGameStore.getState().setPhase("playing");
     useGameStore.getState().setHud({
       onFoot: false,
-      mission: this.mode === "trial" ? "Clear 5 gates" : this.mode === "career" ? "Reach the next gate" : "Explore the valley",
+      mission: this.mode === "trial" ? "Clear 5 gates" : this.mode === "career" ? "Race to the finish" : "Explore the valley",
       carName: this.car().name,
       trialSeconds: 0,
       trialGates: 0,
@@ -340,6 +372,9 @@ export class ApexGame {
       careerGates: 0,
       careerSeconds: 0,
       careerTarget: CAREER_LEVELS[this.careerLevel - 1].targetSeconds,
+      racePlace: 1, raceDistance: 0, raceLength: CAREER_LEVELS[this.careerLevel - 1].length,
+      damage: 0, impact: "", rivalName: CAREER_LEVELS[this.careerLevel - 1].rival,
+      specialRace: CAREER_LEVELS[this.careerLevel - 1].special,
     });
   }
 
@@ -398,6 +433,7 @@ export class ApexGame {
 
   private enterStudio(): void {
     this.world.setStudioVisible(true);
+    this.clearRace();
     this.built.group.position.set(0, 420, 0);
     this.built.group.rotation.set(0, 0.4, 0);
     this.driver.visible = false;
@@ -418,6 +454,158 @@ export class ApexGame {
     this.checkpointZ = z;
     this.checkpoint.position.set(roadX(z), 0, z);
     this.checkpoint.rotation.y = roadDir(z);
+  }
+
+  private buildRaceFinish(): void {
+    const light = new THREE.MeshStandardMaterial({ color: 0xf2f3f5, roughness: 0.7 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x171a20, roughness: 0.8 });
+    const post = new THREE.BoxGeometry(0.55, 7, 0.55);
+    for (const x of [-9, 9]) {
+      const mesh = new THREE.Mesh(post, dark);
+      mesh.position.set(x, 3.5, 0);
+      mesh.castShadow = true;
+      this.raceFinish.add(mesh);
+    }
+    const tile = new THREE.BoxGeometry(1.5, 0.75, 0.5);
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 12; col++) {
+        const mesh = new THREE.Mesh(tile, (row + col) % 2 ? light : dark);
+        mesh.position.set(-8.25 + col * 1.5, 5.7 + row * 0.75, 0);
+        this.raceFinish.add(mesh);
+      }
+    }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(18, 0.03, 2), light);
+    stripe.position.y = 0.18;
+    this.raceFinish.add(stripe);
+    this.raceFinish.visible = false;
+  }
+
+  private clearRace(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    this.raceScenery.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      geometries.add(mesh.geometry);
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+    });
+    this.raceScenery.clear();
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    this.raceRivals = [];
+    this.raceBarriers = [];
+    this.raceFinish.visible = false;
+  }
+
+  private setupRace(): void {
+    const level = CAREER_LEVELS[this.careerLevel - 1];
+    this.raceFinish.position.set(roadX(-level.length), 0, -level.length);
+    this.raceFinish.rotation.y = roadDir(-level.length);
+    this.raceFinish.visible = true;
+    const startLine = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 0.025, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xe9edf2 }),
+    );
+    startLine.position.set(roadX(-5), 0.18, -5);
+    startLine.rotation.y = roadDir(-5);
+    this.raceScenery.add(startLine);
+    const colors = [0x397db5, 0x4f9767, level.special ? 0xe4a339 : 0xc45040];
+    for (const [i, plan] of rivalPlans(level.special).entries()) {
+      const mesh = createTrafficCar(colors[i], level.id * 3 + i);
+      if (plan.boss) mesh.scale.setScalar(1.12);
+      mesh.position.set(roadX(plan.startZ) + plan.lane, 0, plan.startZ);
+      mesh.rotation.y = roadDir(plan.startZ);
+      this.raceScenery.add(mesh);
+      this.raceRivals.push({ ...plan, mesh, z: plan.startZ, speed: 0, cooldown: 0, finished: false, damage: 0 });
+    }
+    const orange = new THREE.MeshStandardMaterial({ color: 0xf07a32, roughness: 0.75 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf4e9d0, roughness: 0.7 });
+    const bar = new THREE.BoxGeometry(2.6, 1.1, 1);
+    const stripe = new THREE.BoxGeometry(0.5, 0.95, 1.04);
+    for (const obstacle of raceObstacles(level.id, level.length)) {
+      const mesh = new THREE.Group();
+      const body = new THREE.Mesh(bar, orange);
+      body.position.y = 0.55;
+      body.castShadow = true;
+      mesh.add(body);
+      for (const x of [-0.85, 0, 0.85]) {
+        const mark = new THREE.Mesh(stripe, white);
+        mark.position.set(x, 0.55, 0);
+        mark.rotation.z = -0.25;
+        mesh.add(mark);
+      }
+      mesh.position.set(roadX(obstacle.z) + obstacle.lane, 0, obstacle.z);
+      mesh.rotation.y = roadDir(obstacle.z);
+      this.raceScenery.add(mesh);
+      this.raceBarriers.push({ ...obstacle, mesh, hit: false });
+    }
+  }
+
+  private raceImpact(kind: "barrier" | "rival" | "boss", x: number, z: number): void {
+    this.damage = impactDamage(this.damage, kind);
+    this.careerCollisions++;
+    this.vx *= 0.68;
+    this.vz *= 0.68;
+    this.speed *= 0.68;
+    this.trauma = Math.min(1, this.trauma + (kind === "boss" ? 0.75 : 0.45));
+    this.impactText = kind === "barrier" ? "Barrier hit" : kind === "boss" ? "Rival contact" : "Car contact";
+    this.impactUntil = performance.now() + 850;
+    this.audio.bump();
+    for (let i = 0; i < 10; i++) this.emit(x + (Math.random() - 0.5) * 2, 0.6 + Math.random(), z, true);
+  }
+
+  private stepRace(dt: number): void {
+    const level = CAREER_LEVELS[this.careerLevel - 1];
+    const player = this.built.group.position;
+    for (const rival of this.raceRivals) {
+      rival.cooldown = Math.max(0, rival.cooldown - dt);
+      if (rival.finished) continue;
+      const max = this.car().maxSpeed * rival.pace * damageSpeedFactor(rival.damage);
+      rival.speed = Math.min(max, rival.speed + this.car().acceleration * 0.75 * dt);
+      rival.z -= rival.speed * dt;
+      if (rival.z <= -level.length) {
+        rival.z = -level.length;
+        rival.finished = true;
+      }
+      const baseX = roadX(rival.z);
+      let targetX = baseX + rival.lane + Math.sin(rival.z * 0.018 + level.id) * 0.8;
+      if (rival.boss && this.isDriving && Math.abs(rival.z - player.z) < 26) {
+        targetX = THREE.MathUtils.clamp(player.x, baseX - 6, baseX + 6);
+      }
+      for (const barrier of this.raceBarriers) {
+        if (!barrier.hit && Math.abs(barrier.z - rival.z) < 18 &&
+          Math.abs(targetX - barrier.mesh.position.x) < 3.5) {
+          targetX = roadX(rival.z) + (barrier.lane > 0 ? -3 : 3);
+        }
+      }
+      rival.mesh.position.x += (targetX - rival.mesh.position.x) * (1 - Math.exp(-2.4 * dt));
+      rival.mesh.position.z = rival.z;
+      rival.mesh.rotation.y = roadDir(rival.z);
+      const dx = player.x - rival.mesh.position.x;
+      const dz = player.z - rival.z;
+      if (this.isDriving && rival.cooldown <= 0 && dx * dx + dz * dz < 20) {
+        this.raceImpact(rival.boss ? "boss" : "rival", player.x, player.z);
+        player.x += (dx >= 0 ? 1 : -1) * 1.4;
+        rival.mesh.position.x -= (dx >= 0 ? 1 : -1) * 1.4;
+        rival.damage = impactDamage(rival.damage, "rival");
+        rival.speed *= 0.75;
+        rival.cooldown = 1.5;
+      }
+    }
+    if (!this.isDriving) return;
+    for (const barrier of this.raceBarriers) {
+      if (barrier.hit) continue;
+      const dx = player.x - barrier.mesh.position.x;
+      const dz = player.z - barrier.z;
+      if (dx * dx + dz * dz < 13) {
+        barrier.hit = true;
+        barrier.mesh.visible = false;
+        this.raceImpact("barrier", player.x, player.z);
+      }
+    }
+    if (player.z <= -level.length && this.world.nearestRoad(player.x, player.z).offset < ROAD_WIDTH) {
+      this.finishRace(racePlace(this.raceRivals.filter((rival) => rival.finished).length));
+    }
   }
 
   private spawnTraffic(): void {
@@ -503,6 +691,11 @@ export class ApexGame {
       return;
     }
     if (phase !== "playing") return;
+    if (this.raceCountdown > 0) {
+      this.raceCountdown = Math.max(0, this.raceCountdown - dt);
+      if (this.raceCountdown === 0) this.announce("Go!", 1000);
+      return;
+    }
 
     if (this.input.consumed("KeyE") || this.input.consumed("Enter")) this.toggleVehicle();
     if (this.input.consumed("KeyC")) this.cycleCamera();
@@ -515,7 +708,8 @@ export class ApexGame {
     if (this.isDriving) this.stepDrive(dt);
     else this.stepWalk(dt);
 
-    this.stepTraffic(dt);
+    if (this.mode === "career") this.stepRace(dt);
+    else this.stepTraffic(dt);
     this.stepCollect();
     this.stepCareer();
     this.world.ensureAround(this.isDriving ? this.built.group.position.z : this.driver.position.z);
@@ -553,7 +747,8 @@ export class ApexGame {
     if (throttle <= 0 && brake <= 0) forward *= Math.exp(-1.6 * dt);
     if (this.drifting && Math.abs(steer) > 0.2) this.nitro = Math.min(1, this.nitro + dt * 0.22);
 
-    const max = car.maxSpeed * (this.boosting ? 1.18 : 1) * surface;
+    const max = car.maxSpeed * (this.boosting ? 1.18 : 1) * surface
+      * (this.mode === "career" ? damageSpeedFactor(this.damage) : 1);
     forward = Math.max(-max * 0.35, Math.min(max, forward));
     const grip = (this.drifting ? car.grip * 0.28 : car.grip) * (onRoad ? 1 : 0.55);
     side *= Math.exp(-grip * dt);
@@ -670,7 +865,7 @@ export class ApexGame {
   private stepCareer(): void {
     this.checkpointRing.rotation.z += 0.03;
     if (!this.gameStarted) return;
-    if (this.mode === "free" || !this.isDriving) return;
+    if (this.mode !== "trial" || !this.isDriving) return;
     const dx = this.built.group.position.x - this.checkpoint.position.x;
     const dz = this.built.group.position.z - this.checkpoint.position.z;
     if (dx * dx + dz * dz > 81) return;
@@ -697,32 +892,31 @@ export class ApexGame {
       }
       return;
     }
+  }
+
+  private finishRace(place: number): void {
     const level = CAREER_LEVELS[this.careerLevel - 1];
-    this.careerGates++;
-    this.nitro = 1;
-    this.audio.checkpoint();
-    if (this.careerGates < level.gates) {
-      this.placeCheckpoint(-280 - this.careerGates * level.spacing);
-      this.announce(`Gate ${this.careerGates}/${level.gates} cleared`);
-      return;
-    }
+    const won = place === 1;
     const medal = gradeCareer(this.careerSeconds, this.careerCollisions, level.targetSeconds);
-    const box = prizeBox(medal, level, this.save.ownedCars);
-    const previous = this.save.careerRecords[level.id];
-    this.save.careerRecords[level.id] = betterRecord(previous, { medal, seconds: this.careerSeconds });
-    this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
-    this.save.cash += level.reward + (box?.cash ?? 0);
-    if (box?.carId && !this.save.ownedCars.includes(box.carId)) this.save.ownedCars.push(box.carId);
+    const box = won ? prizeBox(medal, level, this.save.ownedCars) : null;
+    if (won) {
+      this.save.careerRecords[level.id] = betterRecord(this.save.careerRecords[level.id], { medal, seconds: this.careerSeconds });
+      this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
+      this.save.cash += level.reward + (box?.cash ?? 0);
+      if (box?.carId && !this.save.ownedCars.includes(box.carId)) this.save.ownedCars.push(box.carId);
+      this.audio.checkpoint();
+    }
     const store = useGameStore.getState();
     store.setCareerResult({
       level: level.id, medal, seconds: this.careerSeconds, collisions: this.careerCollisions,
-      driftScore: Math.floor(this.driftScore), reward: level.reward, box,
+      driftScore: Math.floor(this.driftScore), reward: won ? level.reward : 0, box,
+      place, damage: Math.round(this.damage), won,
     });
-    this.checkpoint.visible = false;
     this.gameStarted = false;
-    this.speed = 0;
-    this.vx = 0;
-    this.vz = 0;
+    this.speed = this.vx = this.vz = 0;
+    this.raceFinish.visible = false;
+    for (const rival of this.raceRivals) rival.mesh.visible = false;
+    for (const barrier of this.raceBarriers) barrier.mesh.visible = false;
     store.setPhase("victory");
     this.persist();
   }
@@ -843,6 +1037,11 @@ export class ApexGame {
       this.pushHud();
     }
 
+    if (phase === "playing" && this.mode === "career") {
+      for (const rival of this.raceRivals) {
+        rival.mesh.visible = rival.mesh.position.distanceToSquared(this.camera.position) > 49;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -855,8 +1054,9 @@ export class ApexGame {
     if (kmh >= 115) gear = 5;
     if (kmh >= 150) gear = 6;
     const player = this.isDriving ? this.built.group.position : this.driver.position;
-    const dx = this.checkpoint.position.x - player.x;
-    const dz = this.checkpoint.position.z - player.z;
+    const destination = this.mode === "career" ? this.raceFinish.position : this.checkpoint.position;
+    const dx = destination.x - player.x;
+    const dz = destination.z - player.z;
     const heading = this.isDriving ? this.yaw : this.driver.rotation.y;
     const bearing = Math.atan2(-dx, -dz) - heading;
     const now = performance.now();
@@ -889,6 +1089,15 @@ export class ApexGame {
       careerGates: this.careerGates,
       careerSeconds: this.careerSeconds,
       careerTarget: CAREER_LEVELS[this.careerLevel - 1].targetSeconds,
+      racePlace: this.mode === "career" ? racePlace(this.raceRivals.filter((rival) => rival.finished || rival.z < player.z).length) : 1,
+      raceDistance: Math.max(0, Math.round(-player.z)),
+      raceLength: CAREER_LEVELS[this.careerLevel - 1].length,
+      damage: Math.round(this.damage),
+      impact: performance.now() < this.impactUntil ? this.impactText : "",
+      rivalName: CAREER_LEVELS[this.careerLevel - 1].rival,
+      specialRace: CAREER_LEVELS[this.careerLevel - 1].special,
+      raceCountdown: Math.ceil(this.raceCountdown),
+      rivalDamage: Math.round(this.raceRivals.find((rival) => rival.boss)?.damage ?? 0),
     });
   }
 
@@ -923,10 +1132,11 @@ export class ApexGame {
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
-    if (this.checkpoint.visible) {
+    if (this.checkpoint.visible || this.raceFinish.visible) {
+      const destination = this.mode === "career" ? this.raceFinish.position : this.checkpoint.position;
       ctx.fillStyle = "#e8eef6";
       ctx.beginPath();
-      ctx.arc(mapX(this.checkpoint.position.x), mapY(this.checkpoint.position.z), 4, 0, Math.PI * 2);
+      ctx.arc(mapX(destination.x), mapY(destination.z), 4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();

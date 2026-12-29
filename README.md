@@ -6,7 +6,7 @@ An arcade driving game built with React, Three.js and Vite.
 
 Run `npm install`, then `npm run dev` and open the local address shown in the terminal.
 
-- **Career** — clear gates to earn cash and levels.
+- **Career** — race across 100 sessions of 10 levels each. Finish first to unlock the next race. Every fifth level features a faster rival duel. Barriers and car contact cause damage, sparks, and speed penalties. Gold and silver finishes can earn prize boxes.
 - **Time trial** — clear five gates against the clock. Your best time is saved locally.
 - **Free roam** — explore the valley, collect orbs and practice driving.
 

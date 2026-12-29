@@ -6,8 +6,20 @@ export const SECONDARY_WIDTH = 12;
 export const CHUNK = 600;
 const SEGMENT = 8;
 
+let courseSeed = 0;
+
+export function setCourseSeed(seed: number): void {
+  courseSeed = seed;
+}
+
 export function roadX(z: number): number {
-  return Math.sin(z * 0.0025) * 28 + Math.sin(z * 0.006) * 12 + Math.sin(z * 0.014) * 4;
+  if (!courseSeed) return Math.sin(z * 0.0025) * 28 + Math.sin(z * 0.006) * 12 + Math.sin(z * 0.014) * 4;
+  const frequency = 0.0018 + ((courseSeed * 17) % 23) * 0.00009;
+  const bend = 20 + ((courseSeed * 7) % 15);
+  const phase = ((courseSeed * 13) % 31) * 0.11;
+  return Math.sin(z * frequency) * bend
+    + (Math.sin(z * 0.006 + phase) - Math.sin(phase)) * 10
+    + Math.sin(z * (0.011 + (courseSeed % 7) * 0.0005)) * 4;
 }
 
 export function secondaryX(z: number): number {
@@ -131,6 +143,7 @@ export class World {
   private grassTex: THREE.CanvasTexture;
   private asphaltTex: THREE.CanvasTexture;
   private collectedChunks = new Set<number>();
+  private skyMaterial: THREE.ShaderMaterial | null = null;
 
   constructor(scene: THREE.Scene) {
     this.asphaltTex = makeNoiseTexture(128, "#2a2c2f", 900);
@@ -211,6 +224,7 @@ export class World {
         `,
       }),
     );
+    this.skyMaterial = sky.material;
     sky.frustumCulled = false;
     scene.add(sky);
 
@@ -465,6 +479,53 @@ export class World {
     return { key, group };
   }
 
+  private removeChunk(k: number, chunk: Chunk): void {
+  this.group.remove(chunk.group);
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const shared = new Set<THREE.Material>([
+    this.asphalt, this.dirt, this.whiteLine, this.yellowLine,
+    this.dashMat, this.treeTrunk, this.treeLeaf,
+  ]);
+  const removed = new Set<THREE.Object3D>();
+  chunk.group.traverse((obj) => {
+    removed.add(obj);
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    geometries.add(mesh.geometry);
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (!shared.has(material)) materials.add(material);
+    }
+  });
+  this.collectibles = this.collectibles.filter((item) => !removed.has(item));
+  this.turbines = this.turbines.filter((item) => !removed.has(item));
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+  this.chunks.delete(k);
+  }
+
+  setTheme(session: number): number {
+    const themes = [
+      [0x8fc9f2, 0xc2d2ba], [0xe3ad82, 0xd3a67c], [0x9ccfe5, 0x9fc9bd],
+      [0xb4c8e5, 0xb8c4ac], [0x84cbe3, 0xb5d0a4], [0xe6c38b, 0xd3b18a],
+      [0xa6bae1, 0xa6b8a5], [0x9bd3e3, 0xb8c5a4], [0xa699c9, 0xb4a8b7],
+      [0xe3bca2, 0xb7c4a2],
+    ];
+    const [sky, grass] = themes[Math.min(9, Math.floor(Math.max(0, session - 1) / 10))];
+    (this.ground.material as THREE.MeshStandardMaterial).color.setHex(grass);
+    if (this.skyMaterial) {
+      this.skyMaterial.uniforms.topColor.value.setHex(sky);
+      this.skyMaterial.uniforms.bottomColor.value.setHex(sky).lerp(new THREE.Color(0xffffff), 0.55);
+    }
+    return sky;
+  }
+
+  resetCourse(): void {
+    for (const [key, chunk] of this.chunks) this.removeChunk(key, chunk);
+    this.collectedChunks.clear();
+    this.ensureAround(0);
+  }
+
   ensureAround(playerZ: number): void {
     const current = Math.round(playerZ / CHUNK);
     const keep = 3;
@@ -473,28 +534,7 @@ export class World {
     }
     for (const [k, chunk] of this.chunks) {
       if (Math.abs(k - current) > keep + 1) {
-        this.group.remove(chunk.group);
-        const geometries = new Set<THREE.BufferGeometry>();
-        const materials = new Set<THREE.Material>();
-        const shared = new Set<THREE.Material>([
-          this.asphalt, this.dirt, this.whiteLine, this.yellowLine,
-          this.dashMat, this.treeTrunk, this.treeLeaf,
-        ]);
-        const removed = new Set<THREE.Object3D>();
-        chunk.group.traverse((obj) => {
-          removed.add(obj);
-          const mesh = obj as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          geometries.add(mesh.geometry);
-          for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-            if (!shared.has(material)) materials.add(material);
-          }
-        });
-        this.collectibles = this.collectibles.filter((item) => !removed.has(item));
-        this.turbines = this.turbines.filter((item) => !removed.has(item));
-        for (const geometry of geometries) geometry.dispose();
-        for (const material of materials) material.dispose();
-        this.chunks.delete(k);
+        this.removeChunk(k, chunk);
       }
     }
     this.ground.position.x = roadX(playerZ);
