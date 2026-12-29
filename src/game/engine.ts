@@ -370,7 +370,7 @@ export class ApexGame {
     this.checkpoint.visible = false;
     for (const npc of this.traffic) npc.mesh.visible = false;
     this.camera.position.set(9.5, 425.5, 12.5);
-    this.camera.lookAt(0, 421.6, 0);
+    this.camera.lookAt(window.innerWidth > 600 ? -4 : 0, 421.6, 0);
     this.camX = this.camera.position.x;
     this.camY = this.camera.position.y;
     this.camZ = this.camera.position.z;
@@ -778,7 +778,7 @@ export class ApexGame {
         425.4,
         Math.cos(this.built.group.rotation.y * 0.35) * 11 + 4,
       );
-      this.camera.lookAt(0, 421.5, 0);
+      this.camera.lookAt(window.innerWidth > 600 ? -4 : 0, 421.5, 0);
     }
 
     const speedNorm = Math.min(1, Math.abs(this.speed) / this.car().maxSpeed);
