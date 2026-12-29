@@ -1,26 +1,16 @@
-import { useEffect, useRef } from "react";
-import { Camera, Pause, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Map as MapIcon, Flag, ChevronRight } from "lucide-react";
 import { formatTime, TRIAL_GATES } from "@/game/progress";
 import { Showroom } from "./showroom";
 import { gameApi, useGameStore } from "@/game/store";
-import { CAREER_LEVELS } from "@/game/career";
 import { CareerScreen, VictoryScreen } from "./career-screen";
-
-function Chip({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="hud-chip">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
 
 function TouchKey({
   id,
   label,
   wide,
 }: {
-  id: "gas" | "brake" | "left" | "right" | "nitro" | "drift" | "enter";
+  id: "gas" | "brake" | "left" | "right" | "reverse";
   label: string;
   wide?: boolean;
 }) {
@@ -57,7 +47,7 @@ function MiniMap() {
   const phase = useGameStore((s) => s.phase);
 
   useEffect(() => {
-    if (phase !== "playing") return;
+    if (phase !== "playing" && phase !== "paused") return;
     let frame = 0;
     const loop = () => {
       const canvas = canvasRef.current;
@@ -65,13 +55,13 @@ function MiniMap() {
         const ctx = canvas.getContext("2d");
         if (ctx) gameApi.drawMinimap(ctx, canvas.width, canvas.height);
       }
-      frame = requestAnimationFrame(loop);
+      if (phase === "playing") frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
-  return <canvas ref={canvasRef} className="minimap" width={160} height={160} aria-label="Minimap" />;
+  return <canvas ref={canvasRef} className="minimap race-map-canvas" width={360} height={360} aria-label="Minimap" />;
 }
 
 function PauseMenu() {
@@ -120,137 +110,86 @@ function PauseMenu() {
   );
 }
 
-export function GameOverlay() {
-  const phase = useGameStore((s) => s.phase);
-  const save = useGameStore((s) => s.save);
-  const hud = useGameStore((s) => s.hud);
-  const mode = useGameStore((s) => s.mode);
-  const ready = useGameStore((s) => s.ready);
-
-  return (
-    <div className="overlay">
-      {phase === "garage" && <Showroom />}
-      {phase === "career" && <CareerScreen />}
-      {phase === "victory" && <VictoryScreen />}
-
-      {phase === "playing" && (
-        <>
-          {hud.boosting && <div className="boost-effect" aria-hidden="true" />}
-          {hud.raceCountdown > 0 && <div className="race-countdown" role="status">{hud.raceCountdown}</div>}
-          <div className="hud-top">
-            <div className="hud-left">
-              <Chip label="Mode" value={mode === "trial" ? "Trial" : "Career"} />
-              <Chip label="Level" value={String(save.level)} />
-              <Chip label="Cash" value={`$${save.cash.toLocaleString()}`} />
-            </div>
-            <div className="hud-right">
-              <Chip label="Car" value={hud.carName} />
-              <button type="button" className="icon-btn" aria-label="Pause" onClick={() => gameApi.pause()}>
-                <Pause size={18} />
-              </button>
-              <MiniMap />
-            </div>
-          </div>
-          <div className="drive-info">
-            {mode === "career" && (
-              <div className="objective">Season {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].session} · Level {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].round} · Place {hud.racePlace}/4</div>
-            )}
-            {mode === "career" && (
-              <>
-                <div className="objective"><span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>Distance · {Math.min(hud.raceDistance, hud.raceLength)}/{hud.raceLength} m</div>
-                <div className="objective">Damage · {hud.damage}%</div>
-                {hud.specialRace && (
-                  <div className="objective rival-label">
-                    Rival · {hud.rivalName}
-                    <span className="rival-meter" aria-label={`Rival condition ${100 - hud.rivalDamage}%`}>
-                      <i style={{ width: `${100 - hud.rivalDamage}%` }} />
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-            {mode === "trial" && (
-              <div className="objective">
-                <span className="bearing" style={{ transform: `rotate(${hud.gateBearing}rad)` }} aria-hidden="true">▲</span>
-                <span>{`Gate ${Math.min(hud.trialGates + 1, TRIAL_GATES)}/${TRIAL_GATES}` } · {hud.gateDistance} m</span>
-              </div>
-            )}
-            {mode === "trial" && <div className="objective">Time · {formatTime(hud.trialSeconds)}</div>}
-            {mode === "career" && <div className="objective">Time · {formatTime(hud.careerSeconds)} · Gold {formatTime(hud.careerTarget)}</div>}
-            <div className="objective">Drift · {hud.driftScore.toLocaleString()}</div>
-            <div className="drive-tools">
-              <button type="button" className="ghost-btn" onClick={() => gameApi.cycleCamera()} aria-label="Change camera"><Camera size={16} /> Camera</button>
-              <button type="button" className="ghost-btn" onClick={() => gameApi.rescue()} disabled={hud.onFoot} aria-label="Rescue to road"><RotateCcw size={16} /> Rescue</button>
-            </div>
-          </div>
-          {hud.impact && <>
-            <div className="impact-flash" aria-hidden="true" />
-            <div className="impact-alert" role="status">{hud.impact} · {hud.damage}% damage</div>
-          </>}
-          <div className={`prompt${hud.prompt ? "" : " is-hidden"}`}>{hud.prompt || hud.mission}</div>
-          <div className="hud-bottom">
-            <div className="speedo">
-              <div className="value">{hud.onFoot ? "WALK" : hud.speed}</div>
-              <div className="unit">{hud.onFoot ? hud.nearCar ? "ENTER RANGE" : "ON FOOT" : `KM/H  ·  ${hud.gear}`}</div>
-            </div>
-            <div className="nitro-track" aria-label="Nitro">
-              <div className="nitro-fill" style={{ width: `${Math.round(hud.nitro * 100)}%` }} />
-            </div>
-          </div>
-          <div className="touch">
-            <div className="touch-cluster">
-              <TouchKey id="left" label="Left" />
-              <TouchKey id="right" label="Right" />
-            </div>
-            <div className="touch-cluster">
-              <div className="touch-col">
-                <TouchKey id="nitro" label="Nitro" />
-                <TouchKey id="drift" label="Drift" />
-                <button
-                  type="button"
-                  className="touch-btn"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    gameApi.toggleVehicle();
-                  }}
-                >
-                  {hud.onFoot ? "Enter" : "Exit"}
-                </button>
-              </div>
-              <div className="touch-col">
-                <TouchKey id="gas" label="Gas" wide />
-                <TouchKey id="brake" label="Brake" wide />
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {phase === "paused" && <PauseMenu />}
-      {phase === "finished" && (
-        <div className="pause">
-          <section className="pause-card results-card" aria-label="Time trial results">
-            <p className="results-label">Time trial complete</p>
-            <h2>{formatTime(hud.trialSeconds)}</h2>
-            <p>Best time · {save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "—"}</p>
-            <p>Drift score · {hud.driftScore.toLocaleString()}</p>
-            <p>Reward · $1,200</p>
-            <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Race again</button>
-            <button type="button" className="ghost-btn" onClick={() => gameApi.openGarage()}>Garage</button>
-          </section>
-        </div>
-      )}
-
-      {!ready && (
-        <div className="pause">
-          <div className="pause-card">
-            <h2>Loading valley</h2>
-            <p className="help" style={{ textAlign: "left" }}>
-              Building the road ahead.
-            </p>
-          </div>
-        </div>
-      )}
+function RaceProgress() {
+  const hud=useGameStore(s=>s.hud);
+  const mode=useGameStore(s=>s.mode);
+  const progress=Math.max(0,Math.min(1,mode==="career" ? hud.raceDistance/Math.max(1,hud.raceLength) : hud.trialGates/TRIAL_GATES));
+  return <div className="race-progress" role="progressbar" aria-label="Course progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress*100)}>
+    <span className="progress-start" aria-hidden="true">●</span>
+    <div className="progress-rail"><div className="progress-fill" style={{width:`${progress*100}%`}}/>
+      <div className="progress-car" style={{left:`${progress*100}%`}}><ChevronRight size={14}/></div>
     </div>
-  );
+    <Flag className="progress-finish" size={19} aria-label="Finish"/>
+  </div>;
+}
+
+function SpeedMeter() {
+  const hud=useGameStore(s=>s.hud);
+  const fraction=Math.min(1,hud.speed/300);
+  return <div className={`race-speed ${hud.boosting?"boosting":""}`} aria-label={`Speed ${hud.speed} kilometers per hour`}>
+    <svg viewBox="0 0 180 88" aria-hidden="true">
+      <path d="M15 78 A75 75 0 0 1 165 78" fill="none" stroke="#174432" strokeWidth="10" strokeLinecap="round"/>
+      <path d="M15 78 A75 75 0 0 1 165 78" fill="none" stroke="#83ee9c" strokeWidth="8" strokeLinecap="round"
+        pathLength="100" strokeDasharray={`${fraction*100} 100`}/>
+      {Array.from({length:21},(_,i)=>{
+        const angle=Math.PI+i*Math.PI/20;
+        return <line key={i} x1={90+61*Math.cos(angle)} y1={78+61*Math.sin(angle)}
+          x2={90+(i%5===0?52:56)*Math.cos(angle)} y2={78+(i%5===0?52:56)*Math.sin(angle)}
+          stroke={i/20<=fraction?"#b0f9bd":"#77a78a"} strokeWidth={i%5===0?2.5:1.5}/>;
+      })}
+    </svg>
+    <div className="speed-readout"><strong>{hud.speed}</strong><span>KM/H</span></div>
+  </div>;
+}
+
+function MapPause({close}:{close:()=>void}) {
+  const mode=useGameStore(s=>s.mode);
+  return <div className="race-map-dialog" role="dialog" aria-modal="true" aria-label="Race map">
+    <div className="race-map-card"><h2>Race map</h2><MiniMap/>
+      <button className="primary-btn" onClick={close}>Resume race</button>
+      <button className="ghost-btn" onClick={()=>mode==="career"?gameApi.openCareer():gameApi.openGarage()}>
+        {mode==="career"?"Return to career":"Return to garage"}
+      </button>
+    </div>
+  </div>;
+}
+
+export function GameOverlay() {
+  const phase=useGameStore(s=>s.phase), save=useGameStore(s=>s.save), hud=useGameStore(s=>s.hud);
+  const mode=useGameStore(s=>s.mode), ready=useGameStore(s=>s.ready), selected=useGameStore(s=>s.selectedLevel);
+  const [mapOpen,setMapOpen]=useState(false);
+  useEffect(()=>{ if(phase!=="paused") setMapOpen(false); },[phase]);
+  const openMap=()=>{setMapOpen(true);gameApi.pause();};
+  const closeMap=()=>{setMapOpen(false);gameApi.resume();};
+  const place=["1st","2nd","3rd","4th"][Math.max(0,Math.min(3,hud.racePlace-1))];
+  return <div className="overlay">
+    {phase==="garage" && <Showroom/>}
+    {phase==="career" && <CareerScreen/>}
+    {phase==="victory" && <VictoryScreen/>}
+    {phase==="playing" && <>
+      {hud.boosting && <div className="boost-effect" aria-hidden="true"/>}
+      {hud.raceCountdown>0 && <div className="race-countdown" role="status">{hud.raceCountdown}</div>}
+      <div className="race-hud-top">
+        <div className="race-ident">
+          {mode==="career" && <><span>Level {selected}</span><strong>{place} place</strong></>}
+        </div>
+        <RaceProgress/>
+        <button className="race-map-button" onClick={openMap} aria-label="Open race map"><MapIcon size={19}/><span>Map</span></button>
+      </div>
+      {hud.impact && <div className="impact-flash" aria-hidden="true"/>}
+      <SpeedMeter/>
+      <div className="race-touch" aria-label="Touch driving controls">
+        <div className="race-touch-steer"><TouchKey id="left" label="Left"/><TouchKey id="right" label="Right"/></div>
+        <div className="race-touch-pedals"><TouchKey id="reverse" label="Reverse"/><TouchKey id="brake" label="Brake"/><TouchKey id="gas" label="Gas"/></div>
+      </div>
+    </>}
+    {phase==="paused" && (mapOpen?<MapPause close={closeMap}/>:<PauseMenu/>)}
+    {phase==="finished" && <div className="pause"><section className="pause-card results-card" aria-label="Time trial results">
+      <p className="results-label">Time trial complete</p><h2>{formatTime(hud.trialSeconds)}</h2>
+      <p>Best time · {save.bestTrialSeconds?formatTime(save.bestTrialSeconds):"—"}</p>
+      <button className="primary-btn" onClick={()=>gameApi.startDrive()}>Race again</button>
+      <button className="ghost-btn" onClick={()=>gameApi.openGarage()}>Garage</button>
+    </section></div>}
+    {!ready && <div className="pause"><div className="pause-card"><h2>Loading valley</h2><p>Building the road ahead.</p></div></div>}
+  </div>;
 }

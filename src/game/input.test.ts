@@ -54,3 +54,14 @@ test("a quick tap survives until the next simulation step", () => {
   input.beginStep();
   assert.equal(input.consumed("KeyE"), false);
 });
+
+test("reverse and touch brake are separate controls", () => {
+  const input = new Input();
+  input.setTouch("reverse", true, 1);
+  assert.equal(input.reverse, true);
+  assert.equal(input.brake, 0);
+  input.setTouch("reverse", false, 1);
+  input.setTouch("brake", true, 2);
+  assert.equal(input.touchBrake, true);
+  assert.equal(input.reverse, false);
+});

@@ -1,4 +1,4 @@
-export type ActionId = "gas" | "brake" | "left" | "right" | "nitro" | "drift" | "enter";
+export type ActionId = "gas" | "brake" | "left" | "right" | "nitro" | "drift" | "enter" | "reverse";
 
 const GAME_CODES = new Set([
   "KeyW",
@@ -154,6 +154,14 @@ export class Input {
     const k = this.active();
     if (this.holding("brake") || k.has("KeyS") || k.has("ArrowDown")) return 1;
     return this.padBrake;
+  }
+
+  get reverse(): boolean {
+    return this.holding("reverse");
+  }
+
+  get touchBrake(): boolean {
+    return this.holding("brake");
   }
 
   get steer(): number {

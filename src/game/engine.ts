@@ -787,9 +787,14 @@ export class ApexGame {
     }
     if (brake > 0) {
       if (forward > 0.8) forward -= 34 * brake * dt;
-      else forward -= car.acceleration * 0.45 * brake * dt;
+      else if (!this.input.touchBrake) forward -= car.acceleration * 0.45 * brake * dt;
+      else forward = Math.max(0, forward);
     }
-    if (throttle <= 0 && brake <= 0) forward *= Math.exp(-1.6 * dt);
+    if (this.input.reverse) {
+      if (forward > 0) forward = Math.max(0, forward - 34 * dt);
+      else forward -= car.acceleration * 0.45 * dt;
+    }
+    if (throttle <= 0 && brake <= 0 && !this.input.reverse) forward *= Math.exp(-1.6 * dt);
     if (this.drifting && Math.abs(steer) > 0.2) this.nitro = Math.min(1, this.nitro + dt * 0.22);
 
     const max = car.maxSpeed * (this.boosting ? 1.18 : 1) * surface
