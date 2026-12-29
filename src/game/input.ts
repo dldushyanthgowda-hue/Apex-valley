@@ -82,7 +82,7 @@ export class Input {
     this.steerOverride = value;
   }
 
-  setTouch(id: ActionId, down: boolean, pointerId = -1): void {
+  setTouch(id: ActionId, down: boolean, pointerId: number): void {
     if (down) this.pointers.set(pointerId, id);
     else {
       for (const [pid, action] of this.pointers) {

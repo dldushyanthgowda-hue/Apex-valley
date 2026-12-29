@@ -29,15 +29,19 @@ function TouchKey({
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         event.currentTarget.classList.add("is-down");
-        gameApi.touch(id, true);
+        gameApi.touch(id, true, event.pointerId);
       }}
       onPointerUp={(event) => {
         event.currentTarget.classList.remove("is-down");
-        gameApi.touch(id, false);
+        gameApi.touch(id, false, event.pointerId);
       }}
       onPointerCancel={(event) => {
         event.currentTarget.classList.remove("is-down");
-        gameApi.touch(id, false);
+        gameApi.touch(id, false, event.pointerId);
+      }}
+      onLostPointerCapture={(event) => {
+        event.currentTarget.classList.remove("is-down");
+        gameApi.touch(id, false, event.pointerId);
       }}
     >
       {label}

@@ -182,7 +182,7 @@ export class ApexGame {
     gameApi.selectCar = (id) => this.selectCar(id);
     gameApi.buyCar = (id) => this.buyCar(id);
     gameApi.setMode = (mode) => this.setMode(mode);
-    gameApi.touch = (id, down) => this.input.setTouch(id, down);
+    gameApi.touch = (id, down, pointerId) => this.input.setTouch(id, down, pointerId);
     gameApi.toggleVehicle = () => this.toggleVehicle();
     gameApi.cycleCamera = () => this.cycleCamera();
     gameApi.setSetting = (key, value) => this.setSetting(key, value);
