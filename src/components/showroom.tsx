@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Flag, Timer, Wrench, Lock, Check, Gauge } from "lucide-react";
+import { ArrowLeft, ArrowRight, Flag, Timer, Wrench, Lock, Check, Gauge, ChevronLeft, ChevronRight } from "lucide-react";
 import { CAR_CATALOG, SEASON_CARS, isSeasonCar, topSpeedKmh } from "@/game/catalog";
 import { modsForCar, MOD_SLOTS, STOCK, tunedCar, levelPrize, type ModSlot } from "@/game/mods";
 import { gameApi, useGameStore } from "@/game/store";
@@ -10,6 +10,8 @@ export function Showroom() {
   const cars = [...CAR_CATALOG,...SEASON_CARS.filter(c=>save.ownedCars.includes(c.id))];
   const [index,setIndex] = useState(()=>Math.max(0,cars.findIndex(c=>c.id===save.selectedCar)));
   const [slot,setSlot] = useState<ModSlot>("tires");
+  const [partIndex,setPartIndex] = useState(0);
+  const [showDetails,setShowDetails] = useState(false);
   const car = cars[index] ?? cars[0], owned = save.ownedCars.includes(car.id);
   const active = save.selectedCar===car.id;
   const loadout = save.carLoadouts[car.id] ?? (active ? save.loadout : STOCK);
@@ -17,6 +19,7 @@ export function Showroom() {
   const browse = (direction: number) => {
     const next = (index+direction+cars.length)%cars.length;
     setIndex(next);
+    setPartIndex(0);
     if(save.ownedCars.includes(cars[next].id)) gameApi.selectCar(cars[next].id);
     else gameApi.previewCar(cars[next].id);
   };
@@ -38,12 +41,12 @@ export function Showroom() {
         <div className="mod-heading"><Wrench size={18}/><h2>Car modifications</h2></div>
         <p className="mod-sub">Earn parts and skins in Career.</p>
         <div className="mod-tabs" aria-label="Modification categories">
-          {MOD_SLOTS.map(s=><button key={s} className={slot===s?"active":""} aria-pressed={slot===s} onClick={()=>setSlot(s)}>{s}</button>)}
+          {MOD_SLOTS.map(s=><button key={s} className={slot===s?"active":""} aria-pressed={slot===s} onClick={()=>{setSlot(s);setPartIndex(0);setShowDetails(false);}}>{s}</button>)}
         </div>
-        <div className="mod-options">
-          {modsForCar(car.id).filter(m=>m.slot===slot).map(m=>{
+        <div className={`mod-options ${showDetails?"mobile-parts-hidden":""}`}>
+          {modsForCar(car.id).filter(m=>m.slot===slot).map((m,i)=>{
             const unlocked=owned && save.ownedMods.includes(m.id), equipped=loadout[slot]===m.id;
-            return <button key={m.id} className={equipped?"equipped":""} disabled={!unlocked} onClick={()=>{
+            return <button key={m.id} data-current={i===partIndex} className={equipped?"equipped":""} disabled={!unlocked} onClick={()=>{
               gameApi.equipMod(m.id);
               if(!owned) gameApi.previewCar(car.id);
             }}>
@@ -52,7 +55,13 @@ export function Showroom() {
             </button>;
           })}
         </div>
-        <div className="showroom-stats">
+        <div className="mobile-parts-nav">
+          <button aria-label="Previous part" onClick={()=>setPartIndex(i=>Math.max(0,i-1))} disabled={partIndex===0}><ChevronLeft size={18}/></button>
+          <span>{partIndex+1} / {modsForCar(car.id).filter(m=>m.slot===slot).length}</span>
+          <button aria-label="Next part" onClick={()=>setPartIndex(i=>Math.min(modsForCar(car.id).filter(m=>m.slot===slot).length-1,i+1))} disabled={partIndex>=modsForCar(car.id).filter(m=>m.slot===slot).length-1}><ChevronRight size={18}/></button>
+          <button className="details-toggle" onClick={()=>setShowDetails(v=>!v)}>{showDetails?"Parts":"Stats"}</button>
+        </div>
+        <div className={`showroom-stats ${showDetails?"mobile-details-open":""}`}>
           <div><Gauge size={15}/> Vehicle details</div>
           <p>Top speed <strong>{topSpeedKmh(stats)} km/h</strong></p>
           <p>Acceleration <strong>{stats.acceleration.toFixed(1)}</strong></p>

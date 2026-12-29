@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Lock, Trophy, Gift, ChevronRight, ChevronLeft, Map, Star } from "lucide-react";
+import { Gift, ChevronRight, ChevronLeft, Map, Star } from "lucide-react";
 import { CAREER_LEVELS, LEVELS_PER_SESSION, SESSION_COUNT } from "@/game/career";
 import { MODS } from "@/game/mods";
 import { getCar, SEASON_CARS } from "@/game/catalog";
@@ -69,66 +69,58 @@ export function CareerScreen() {
 }
 
 export function VictoryScreen() {
-  const result = useGameStore((s) => s.careerResult);
-  const [boxState, setBoxState] = useState<"closed" | "opening" | "revealed">("closed");
-  useEffect(() => {
-    if (boxState === "opening") {
-      const timer = window.setTimeout(() => setBoxState("revealed"), 1600);
-      return () => window.clearTimeout(timer);
-    }
-    if (boxState === "revealed" || (result && result.won && !result.box)) {
-      const timer = window.setTimeout(() => gameApi.openCareer(), boxState === "revealed" ? 4500 : 8000);
-      return () => window.clearTimeout(timer);
-    }
-  }, [boxState, result]);
-  if (!result) return null;
-  const level = CAREER_LEVELS[result.level - 1];
-  const theme = seasonTheme(level.session);
-  const save = useGameStore.getState().save;
-  const seasonComplete = result.won && Array.from({length:10},(_,i)=>save.careerRecords[(level.session-1)*10+i+1]).every(Boolean);
-  return (
-    <section className={`victory-screen medal-${result.won ? result.medal : "bronze"} celebration-${theme.effect} ${seasonComplete?"season-finished":""}`} aria-label="Level results"
-      style={{"--celebration-a":theme.accent,"--celebration-b":theme.light,"--celebration-c":theme.sky} as React.CSSProperties}>
-      {result.won && <div className="confetti" aria-hidden="true">
-        {Array.from({ length: 80 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 8) * 0.12}s`, animationDuration: `${2.5 + (i % 4) * 0.35}s` }} />)}
-      </div>}
-      <div className="victory-card">
-        <div className="medal-icon"><Trophy size={36} /></div>
+  const result = useGameStore(s=>s.careerResult);
+  const [stage,setStage] = useState<"score"|"gift"|"opening"|"reveal">("score");
+  useEffect(()=>{
+    if(stage!=="opening") return;
+    const timer=window.setTimeout(()=>setStage("reveal"),1600);
+    return ()=>window.clearTimeout(timer);
+  },[stage]);
+  if(!result) return null;
+  const level=CAREER_LEVELS[result.level-1];
+  const theme=seasonTheme(level.session);
+  const stars=result.place===1?3:result.place===2?2:1;
+  const score=Math.max(0,(5-result.place)*1000-result.collisions*50);
+  const next=()=>{
+    if(result.level>=CAREER_LEVELS.length) {gameApi.openCareer();return;}
+    gameApi.openCareer();
+    gameApi.selectLevel(result.level+1);
+    gameApi.startDrive();
+  };
+  return <section className="victory-screen score-screen" aria-label="Race results"
+    style={{"--celebration-a":theme.accent,"--celebration-b":theme.light,"--celebration-c":theme.sky} as React.CSSProperties}>
+    <div className="confetti" aria-hidden="true">
+      {Array.from({length:48},(_,i)=><i key={i} style={{left:`${i*37%100}%`,animationDelay:`${i%8*.12}s`,animationDuration:`${2.5+i%4*.35}s`}}/>)}
+    </div>
+    <div className="victory-card score-card" key={stage==="score"?"score":"gift"}>
+      {stage==="score"?<>
         <p className="eyebrow">Season {level.session} · Level {level.round}</p>
-        <h1>{seasonComplete ? "Season complete!" : result.won ? `${result.medal} medal` : "Race complete"}</h1>
-        <h2>{level.name}</h2>
+        <h1>Race score</h1>
+        <div className="score-stars" aria-label={`${stars} out of 3 stars`}>
+          {[1,2,3].map(n=><Star key={n} className={n<=stars?"earned":""} size={42} fill={n<=stars?"currentColor":"none"} style={{animationDelay:`${n*.18}s`}}/>)}
+        </div>
+        <div className="score-total">{score.toLocaleString()} <small>PTS</small></div>
         <div className="result-stats">
           <span>Place <strong>#{result.place}</strong></span>
           <span>Time <strong>{formatTime(result.seconds)}</strong></span>
           <span>Collisions <strong>{result.collisions}</strong></span>
           <span>Damage <strong>{result.damage}%</strong></span>
-          <span>Drift <strong>{result.driftScore.toLocaleString()}</strong></span>
-          <span>Reward <strong>${result.reward.toLocaleString()}</strong></span>
         </div>
-        {result.alreadyRewarded && result.won && <p>Level reward already collected. Your best record can still improve.</p>}
-        {result.box && (
-          <div className={`prize-box ${boxState}`}>
-            <div className="box-art" aria-hidden="true"><Gift size={42} /></div>
-            {boxState === "closed" && <button type="button" className="primary-btn" onClick={() => setBoxState("opening")}>Open prize box</button>}
-            {boxState === "opening" && <p role="status">Opening your prize box…</p>}
-            {boxState === "revealed" && (
-              <div className="prize-reveal" role="status">
-                <strong>Prize revealed!</strong>
-                <p>${result.box.cash.toLocaleString()} bonus{result.box.carId ? ` + ${getCar(result.box.carId).name}` : ""}{result.box.modId ? ` + ${MODS.find(m=>m.id===result.box?.modId)?.name}` : ""}</p>
-              </div>
-            )}
-          </div>
-        )}
-        {!result.won && (
-          <div className="race-retry">
-            <p>Finish first to unlock the next level.</p>
-            <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Retry race</button>
-          </div>
-        )}
-        {(!result.box || boxState === "revealed") && (
-          <button type="button" className="ghost-btn" onClick={() => gameApi.openCareer()}>Continue to career</button>
-        )}
-      </div>
-    </section>
-  );
+        <button className="primary-btn" onClick={()=>result.box?setStage("gift"):next()}>{result.box?"Continue to gift":"Next level"} <ChevronRight size={18}/></button>
+      </>:<>
+        <p className="eyebrow">Level {level.round} reward</p>
+        <h1>{stage==="reveal"?"Gift unlocked!":"Gift box"}</h1>
+        {stage!=="reveal"?<div className={`gift-visual ${stage}`} aria-hidden="true"><Gift size={76}/></div>:
+          <div className="prize-reveal" role="status"><Gift size={42}/>
+            {result.box?.cash? <strong>${result.box.cash.toLocaleString()}</strong>:null}
+            {result.box?.carId && <strong>{getCar(result.box.carId).name}</strong>}
+            {result.box?.modId && <strong>{MODS.find(m=>m.id===result.box?.modId)?.name}</strong>}
+          </div>}
+        {stage==="gift" && <button className="primary-btn" onClick={()=>setStage("opening")}>Open gift</button>}
+        {stage==="opening" && <p role="status">Opening gift…</p>}
+        {stage==="reveal" && <button className="primary-btn" onClick={next}>Next level <ChevronRight size={18}/></button>}
+      </>}
+      <button className="ghost-btn score-map" onClick={()=>gameApi.openCareer()}>Career map</button>
+    </div>
+  </section>;
 }

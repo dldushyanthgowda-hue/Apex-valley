@@ -187,8 +187,8 @@ export function GameOverlay() {
     {phase==="finished" && <div className="pause"><section className="pause-card results-card" aria-label="Time trial results">
       <p className="results-label">Time trial complete</p><h2>{formatTime(hud.trialSeconds)}</h2>
       <p>Best time · {save.bestTrialSeconds?formatTime(save.bestTrialSeconds):"—"}</p>
-      <button className="primary-btn" onClick={()=>gameApi.startDrive()}>Race again</button>
-      <button className="ghost-btn" onClick={()=>gameApi.openGarage()}>Garage</button>
+      
+      <button className="primary-btn" onClick={()=>gameApi.openGarage()}>Garage</button>
     </section></div>}
     {!ready && <div className="pause"><div className="pause-card"><h2>Loading valley</h2><p>Building the road ahead.</p></div></div>}
   </div>;

@@ -1,6 +1,0 @@
-node_modules/
-.vite/
-.vercel/
-.output/
-*.log
-dist-pages/

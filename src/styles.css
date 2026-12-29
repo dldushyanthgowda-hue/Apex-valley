@@ -1259,3 +1259,67 @@
   .map-title-icon { width:28px; height:28px; }
   .map-header .ghost-btn, .map-detail .primary-btn { height:32px; }
 }
+
+/* Race results are shown in two steps so rewards never cover the score. */
+.mobile-parts-nav { display:none; }
+.score-card { gap:12px; }
+.score-card h1 { font-size:clamp(2rem,5vw,3.3rem); }
+.score-stars { display:flex; justify-content:center; gap:8px; color:#587462; }
+.score-stars .earned { color:#ffcf58; filter:drop-shadow(0 0 9px #ffc34088); animation:star-pop .55s both; }
+.score-total { color:#b0f9bd; font:700 clamp(2rem,5vw,3rem)/1 var(--font-display); }
+.score-total small { font:600 .75rem var(--font-mono); }
+.score-card .result-stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.score-card .primary-btn, .score-card .ghost-btn { margin:0; }
+.gift-visual { color:#ffcf58; padding:12px; filter:drop-shadow(0 0 22px #ffce5588); animation:gift-bob 1.4s ease-in-out infinite; }
+.gift-visual.opening { animation:box-open 1.6s ease-in-out both; }
+.score-card .prize-reveal { display:flex; flex-direction:column; align-items:center; gap:6px; color:#ffda79; animation:star-pop .6s both; }
+@keyframes star-pop { 0% { opacity:0; transform:scale(.3) rotate(-22deg); } 65% { opacity:1; transform:scale(1.2) rotate(5deg); } 100% { transform:scale(1); } }
+@keyframes gift-bob { 50% { transform:translateY(-6px) rotate(3deg); } }
+@media (pointer:coarse) and (hover:none) {
+  .game-root { touch-action:auto; }
+  .game-canvas, .race-touch, .race-touch .touch-btn { touch-action:none; }
+  .showroom, .mod-panel, .victory-screen, .race-map-card, .pause-card {
+    overflow:hidden; overscroll-behavior:none; touch-action:manipulation;
+  }
+  .career-map-screen { touch-action:auto; }
+  .map-scroll { overflow-y:auto; overflow-x:hidden; touch-action:pan-y; }
+  .showroom { padding:6px max(8px,var(--game-safe-left)) 6px max(8px,var(--game-safe-right)); }
+  .showroom-main { min-height:0; align-items:center; justify-content:flex-end; }
+  .mod-panel { width:min(300px,48%); max-height:100%; padding:8px; }
+  .mod-heading h2 { font-size:1rem; }
+  .mod-sub, .showroom-stats { display:none; }
+  .mod-tabs { display:flex; flex-wrap:nowrap; gap:3px; margin-top:5px; }
+  .mod-tabs button { flex:1; min-width:0; padding:5px 1px; font-size:clamp(8px,2cqw,11px); }
+  .mod-options { display:block; margin-top:5px; }
+  .mod-options button:not([data-current="true"]) { display:none; }
+  .mod-options button { width:100%; padding:6px; }
+  .mobile-parts-nav { display:flex; justify-content:center; align-items:center; gap:5px; margin-top:5px; font:600 .7rem var(--font-mono); }
+  .mobile-parts-nav button { border:1px solid #397254; border-radius:7px; background:#123c2b; color:#f4fff5; padding:3px 6px; }
+  .mobile-parts-nav button:disabled { opacity:.4; }
+  .showroom-stats.mobile-details-open { display:block; margin:4px 0 0; padding:3px 0 0; }
+  .mobile-parts-hidden { display:none; }
+  .showroom-stats p { margin:1px 0; font-size:.68rem; }
+  .showroom-bottom { grid-template-columns:1fr auto 1fr; padding:5px 9px; gap:4px; }
+  .purchase-info small, .bottom-tip { font-size:.62rem; }
+  .showroom-top, .showroom-bottom { min-height:0; }
+  .victory-screen { padding:6px; }
+  .score-card { width:min(440px,92%); padding:10px 14px; gap:6px; max-height:100%; }
+  .score-card h1 { font-size:clamp(1.5rem,6cqh,2.4rem); }
+  .score-card .score-stars svg { width:clamp(25px,10cqh,42px); height:clamp(25px,10cqh,42px); }
+  .score-card .score-total { font-size:clamp(1.5rem,7cqh,2.4rem); }
+  .score-card .result-stats span { padding:4px; font-size:.65rem; }
+  .score-card .result-stats strong { font-size:.85rem; }
+  .score-card .primary-btn, .score-card .ghost-btn { min-height:30px; height:30px; padding:4px 12px; font-size:.8rem; }
+  .gift-visual svg { width:clamp(38px,15cqh,76px); height:auto; }
+  .pause-card { padding:10px 14px; gap:5px; max-height:96%; }
+  .pause-help { display:none; }
+  .pause-card .primary-btn, .pause-card .ghost-btn { min-height:28px; height:30px; margin:0; }
+  .race-map-card { overflow:hidden; }
+}
+@media (pointer:coarse) and (hover:none) and (max-width:550px) {
+  .showroom-bottom { grid-template-columns:1fr auto; }
+  .bottom-tip { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .score-stars .earned, .gift-visual, .score-card .prize-reveal { animation:none !important; }
+}

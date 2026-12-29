@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { ALL_MODS, STOCK, firstWinReward, seasonGift, tunedCar, type ModId } from "./mods";
-import { getCar, isSeasonCar, type CarDef } from "./catalog";
+import { ALL_MODS, STOCK, firstWinReward, tunedCar, type ModId } from "./mods";
+import { getCar, isSeasonCar, SEASON_CARS, type CarDef } from "./catalog";
 import { Input } from "./input";
 import { CAREER_LEVELS, betterRecord, gradeCareer, impactDamage, damageSpeedFactor } from "./career";
 import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
@@ -964,18 +964,18 @@ export class ApexGame {
       }
       const record = { medal, seconds: this.careerSeconds };
       this.save.careerRecords[level.id] = betterRecord(this.save.careerRecords[level.id], record);
-      const gift = seasonGift(level.id, this.save.careerRecords, this.save.ownedCars);
-      if (gift) {
-        box = { ...(box ?? {cash:0}), carId: gift };
-        this.save.ownedCars.push(gift);
-        this.save.ownedMods.push(`signature-${gift}`);
-        this.save.carLoadouts[gift] = {...STOCK};
-      }
-      this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
       this.audio.checkpoint();
       this.audio.celebrate();
       this.venue?.celebrate(-level.length);
     }
+    const seasonCar = SEASON_CARS[level.session - 1];
+    if (level.round === 10 && seasonCar && !this.save.ownedCars.includes(seasonCar.id)) {
+      box = { ...(box ?? {cash:0}), carId:seasonCar.id };
+      this.save.ownedCars.push(seasonCar.id);
+      this.save.ownedMods.push(`signature-${seasonCar.id}`);
+      this.save.carLoadouts[seasonCar.id] = {...STOCK};
+    }
+    this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
     this.victoryAt = performance.now();
     const store = useGameStore.getState();
     store.setCareerResult({
