@@ -83,13 +83,14 @@ function Garage() {
     <section className="garage" aria-label="Garage">
       <div>
         <div className="brand">
+          <span className="brand-kicker">AV / RACING CHAMPIONSHIP</span>
           <h1>APEX VALLEY</h1>
           <p>Open-world arcade driving. Race rivals, build your garage, and master the valley.</p>
           <p className="stash">
             ${save.cash.toLocaleString()} · Level {save.level} · {save.ownedCars.length} cars
           </p>
         </div>
-        <div className="mode-row">
+        <div className="mode-row" aria-label="Game modes">
           <button type="button" className={`mode-btn${mode === "career" ? " is-on" : ""}`} aria-pressed={mode === "career"} onClick={() => gameApi.setMode("career")}>
             Career
           </button>
@@ -104,7 +105,7 @@ function Garage() {
           {mode === "trial"
             ? `Race through ${TRIAL_GATES} gates. Best time: ${save.bestTrialSeconds ? formatTime(save.bestTrialSeconds) : "No record yet"}.`
             : mode === "career"
-              ? "Race rivals across 100 sessions. Every fifth level features a rival duel."
+              ? "Race rivals across 100 seasons. Every fifth level features a rival duel."
               : "Explore the valley and collect bonus orbs."}
         </p>
         <div className="car-list">
@@ -137,6 +138,7 @@ function Garage() {
         </button>
       </div>
       <aside className="garage-side">
+        <div className="garage-display-label"><span>VEHICLE SHOWROOM</span><strong>{selected.name}</strong></div>
         <div className="hud-chip">
           <span>Garage</span>
           <strong>
@@ -252,7 +254,7 @@ export function GameOverlay() {
           </div>
           <div className="drive-info">
             {mode === "career" && (
-              <div className="objective">Session {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].session} · Level {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].round} · Place {hud.racePlace}/4</div>
+              <div className="objective">Season {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].session} · Level {CAREER_LEVELS[useGameStore.getState().selectedLevel - 1].round} · Place {hud.racePlace}/4</div>
             )}
             {mode === "career" && (
               <>

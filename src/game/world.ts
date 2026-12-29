@@ -18,12 +18,7 @@ export function roadWidth(): number {
 
 export function roadX(z: number): number {
   if (!courseSeed) return Math.sin(z * 0.0025) * 28 + Math.sin(z * 0.006) * 12 + Math.sin(z * 0.014) * 4;
-  const frequency = 0.0018 + ((courseSeed * 17) % 23) * 0.00009;
-  const bend = 20 + ((courseSeed * 7) % 15);
-  const phase = ((courseSeed * 13) % 31) * 0.11;
-  return Math.sin(z * frequency) * bend
-    + (Math.sin(z * 0.006 + phase) - Math.sin(phase)) * 10
-    + Math.sin(z * (0.011 + (courseSeed % 7) * 0.0005)) * 4;
+  return 0;
 }
 
 export function secondaryX(z: number): number {
@@ -275,18 +270,18 @@ export class World {
   private buildStudio(): void {
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(18, 48),
-      new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.35, metalness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0x234d36, roughness: 0.35, metalness: 0.4 }),
     );
     floor.rotation.x = -Math.PI / 2;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(8.2, 8.45, 64),
-      new THREE.MeshStandardMaterial({ color: 0xc8ccd4, emissive: 0x8a9098, emissiveIntensity: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0xb4f9c1, emissive: 0x4c9e63, emissiveIntensity: 0.4 }),
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.02;
     const backdrop = new THREE.Mesh(
       new THREE.CylinderGeometry(22, 22, 16, 32, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x101216, side: THREE.BackSide, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ color: 0x184b32, side: THREE.BackSide, roughness: 1 }),
     );
     backdrop.position.y = 6;
     this.studio.add(floor, ring, backdrop);

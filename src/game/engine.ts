@@ -4,6 +4,7 @@ import { Input } from "./input";
 import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox, impactDamage, damageSpeedFactor } from "./career";
 import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
 import { RaceVenue } from "./race-venue";
+import { Circuit } from "./circuit";
 import { driftPoints, TRIAL_GATES, TRIAL_FIRST_Z, TRIAL_SPACING } from "./progress";
 import { GameAudio } from "./audio";
 import { loadSave, saveGame, type GameMode, type SaveData } from "./save";
@@ -85,6 +86,8 @@ export class ApexGame {
   raceScenery = new THREE.Group();
   raceFinish = new THREE.Group();
   venue: RaceVenue | null = null;
+  private circuit: Circuit | null = null;
+  private circuitTransform = new THREE.Matrix4();
   victoryAt = 0;
   courseSeed = 0;
   damage = 0;
@@ -484,6 +487,12 @@ export class ApexGame {
   }
 
   private clearRace(): void {
+    if (this.circuit) {
+      this.scene.remove(this.circuit.group);
+      this.circuit.dispose();
+      this.circuit = null;
+    }
+    this.world.group.visible = true;
     if (this.venue) {
       this.scene.remove(this.venue.group);
       this.venue.dispose();
@@ -509,9 +518,12 @@ export class ApexGame {
     const level = CAREER_LEVELS[this.careerLevel - 1];
     this.raceFinish.position.set(roadX(-level.length), 0, -level.length);
     this.raceFinish.rotation.y = roadDir(-level.length);
-    this.raceFinish.visible = true;
+    this.raceFinish.visible = false;
     this.raceFinish.scale.x = roadWidth() / 18;
-    this.venue = new RaceVenue(level.id, level.length, `SESSION ${level.session} · LEVEL ${level.round}`);
+    this.circuit = new Circuit(level.id, level.length, roadWidth());
+    this.scene.add(this.circuit.group);
+    this.world.group.visible = false;
+    this.venue = new RaceVenue(level.id, level.length, `SEASON ${level.session} · LEVEL ${level.round}`, this.circuit);
     this.scene.add(this.venue.group);
     const startLine = new THREE.Mesh(
       new THREE.BoxGeometry(roadWidth(), 0.025, 1.2),
@@ -1011,6 +1023,37 @@ export class ApexGame {
     if (!this.sun.target.parent) this.scene.add(this.sun.target);
   }
 
+  // Render the simulation's straight distance coordinates on the closed circuit.
+  private prepareCircuitRender(): (() => void) | undefined {
+    if (!this.circuit) return;
+    const currentZ = this.built.group.position.z;
+    const current = this.circuit.frame(-currentZ);
+    const transform = this.circuitTransform;
+    transform.makeTranslation(0, 0, currentZ)
+      .multiply(new THREE.Matrix4().makeRotationY(-current.yaw))
+      .multiply(new THREE.Matrix4().makeTranslation(-current.x, 0, -current.z));
+    const staticGroups = [this.circuit.group, ...(this.venue ? [this.venue.group] : [])];
+    for (const group of staticGroups) {
+      group.matrixAutoUpdate = false;
+      group.matrix.copy(transform);
+      group.matrixWorldNeedsUpdate = true;
+    }
+    const objects = [...this.raceScenery.children, this.raceFinish];
+    for (const obj of objects) {
+      const f = this.circuit.frame(-obj.position.z);
+      const lane = obj.position.x;
+      const physical = new THREE.Matrix4().compose(
+        new THREE.Vector3(f.x + Math.cos(f.yaw) * lane, obj.position.y, f.z - Math.sin(f.yaw) * lane),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.yaw + obj.rotation.y),
+        obj.scale,
+      );
+      obj.matrixAutoUpdate = false;
+      obj.matrix.multiplyMatrices(transform, physical);
+      obj.matrixWorldNeedsUpdate = true;
+    }
+    return () => { for (const obj of objects) obj.matrixAutoUpdate = true; };
+  }
+
   private tick(): void {
     if (this.disposed) return;
     const elapsed = this.clock.getDelta();
@@ -1044,7 +1087,7 @@ export class ApexGame {
         425.4,
         Math.cos(this.built.group.rotation.y * 0.35) * 11 + 4,
       );
-      this.camera.lookAt(0, 421.5, 0);
+      this.camera.lookAt(window.innerWidth > 600 ? -3 : 0, window.innerWidth > 600 ? 421.5 : 414, 0);
     }
 
     const speedNorm = Math.min(1, Math.abs(this.speed) / this.car().maxSpeed);
@@ -1062,7 +1105,9 @@ export class ApexGame {
       }
     }
     this.venue?.update(delta);
+    const restore = this.prepareCircuitRender();
     this.renderer.render(this.scene, this.camera);
+    restore?.();
   }
 
   private pushHud(): void {
@@ -1124,6 +1169,24 @@ export class ApexGame {
   drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const p = this.isDriving ? this.built.group.position : this.driver.position;
     ctx.clearRect(0, 0, w, h);
+    if (this.circuit && this.mode === "career") {
+      const circuit = this.circuit;
+      const points = Array.from({length: 161}, (_, i) => circuit.frame(i / 160 * circuit.length));
+      const xs = points.map(f => f.x), zs = points.map(f => f.z);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+      const scale = Math.min((w-26)/(maxX-minX), (h-26)/(maxZ-minZ));
+      const mx = (x: number) => w/2 + (x-(minX+maxX)/2)*scale;
+      const mz = (z: number) => h/2 + (z-(minZ+maxZ)/2)*scale;
+      ctx.fillStyle = "#123c2b"; ctx.fillRect(0,0,w,h);
+      ctx.beginPath();
+      points.forEach((f,i) => { if(i===0) ctx.moveTo(mx(f.x),mz(f.z)); else ctx.lineTo(mx(f.x),mz(f.z)); });
+      ctx.closePath(); ctx.lineJoin="round"; ctx.lineWidth=7; ctx.strokeStyle="#8acb99"; ctx.stroke();
+      ctx.lineWidth=3; ctx.strokeStyle="#eaffef"; ctx.stroke();
+      const f = circuit.frame(-p.z);
+      ctx.save(); ctx.translate(mx(f.x),mz(f.z)); ctx.rotate(this.yaw+f.yaw);
+      ctx.fillStyle="#fff"; ctx.beginPath(); ctx.moveTo(0,-7); ctx.lineTo(5,5); ctx.lineTo(-5,5); ctx.closePath(); ctx.fill(); ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#6f9a5c";
     ctx.fillRect(0, 0, w, h);
     ctx.save();

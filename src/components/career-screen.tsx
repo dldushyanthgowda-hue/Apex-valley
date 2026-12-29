@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Lock, Trophy, Gift, Flag } from "lucide-react";
+import { Lock, Trophy, Gift, Flag, Route, ChevronRight } from "lucide-react";
 import { CAREER_LEVELS, LEVELS_PER_SESSION, SESSION_COUNT } from "@/game/career";
 import { getCar } from "@/game/catalog";
+import { TrackMap } from "./track-map";
 import { formatTime } from "@/game/progress";
 import { gameApi, useGameStore } from "@/game/store";
 
@@ -19,7 +20,7 @@ export function CareerScreen() {
         <div>
           <p className="eyebrow">Apex Valley · Championship</p>
           <h1>Career</h1>
-          <p>Race the valley, overtake rivals, and earn medals and prizes.</p>
+          <p>Explore closed circuits, race rivals, and earn championship rewards.</p>
         </div>
         <button type="button" className="ghost-btn" onClick={() => gameApi.openGarage()}>Garage</button>
       </header>
@@ -28,7 +29,7 @@ export function CareerScreen() {
         <span>${save.cash.toLocaleString()}</span>
       </div>
       <div className="session-picker">
-        <label htmlFor="career-session">Session</label>
+        <label htmlFor="career-session">Season</label>
         <select id="career-session" value={session} onChange={(event) => gameApi.selectLevel((Number(event.target.value) - 1) * LEVELS_PER_SESSION + 1)}>
           {Array.from({ length: SESSION_COUNT }, (_, i) => (
             <option key={i} value={i + 1} disabled={i + 1 > unlockedSession}>
@@ -37,6 +38,14 @@ export function CareerScreen() {
           ))}
         </select>
       </div>
+      <div className="circuit-feature">
+        <div className="feature-copy">
+          <p className="eyebrow"><Route size={16} /> Circuit directory · Season {session}</p>
+          <h2>{level.sessionName}</h2>
+          <p>10 connected circuits · {level.special ? "Rival showdown" : "Championship race"}</p>
+        </div>
+        <TrackMap seed={level.id} />
+      </div>
       <div className="level-grid">
         {rounds.map((item) => {
           const locked = item.id > save.level;
@@ -44,6 +53,7 @@ export function CareerScreen() {
           return (
             <button type="button" key={item.id} className={`level-card${selected === item.id ? " selected" : ""}`}
               disabled={locked} aria-pressed={selected === item.id} onClick={() => gameApi.selectLevel(item.id)}>
+              <TrackMap seed={item.id} compact />
               <span className="level-number">Level {String(item.round).padStart(2, "0")}{item.special ? " · Rival duel" : ""}</span>
               <strong>{item.name}</strong>
               <span>{locked ? <><Lock size={13} /> Locked</> : record ? <><Trophy size={13} /> {record.medal} · {formatTime(record.seconds)}</> : <><Flag size={13} /> Ready</>}</span>
@@ -57,7 +67,7 @@ export function CareerScreen() {
           <h2>{level.name}</h2>
           <p>{level.length.toLocaleString()} m · {level.special ? `Duel: ${level.rival}` : "3 rivals"} · Gold target {formatTime(level.targetSeconds)} · ${level.reward.toLocaleString()} reward</p>
         </div>
-        <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Start level {level.round}</button>
+        <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Start level {level.round} <ChevronRight size={18} /></button>
       </footer>
     </section>
   );
@@ -85,7 +95,7 @@ export function VictoryScreen() {
       </div>}
       <div className="victory-card">
         <div className="medal-icon"><Trophy size={36} /></div>
-        <p className="eyebrow">Session {level.session} · Level {level.round}</p>
+        <p className="eyebrow">Season {level.session} · Level {level.round}</p>
         <h1>{result.won ? `${result.medal} medal` : "Race complete"}</h1>
         <h2>{level.name}</h2>
         <div className="result-stats">

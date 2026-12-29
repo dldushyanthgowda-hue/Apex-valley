@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { roadX, roadDir, roadWidth, hash } from "./world";
+import type { Circuit } from "./circuit";
 
 type Instance = { matrix: THREE.Matrix4; color: THREE.Color };
 
@@ -10,12 +11,21 @@ export class RaceVenue {
   private particles: { x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number }[] = [];
   private elapsed = -1;
   private time = 0;
+  private crowdTick = 0;
+  private crowdBodies!: THREE.InstancedMesh;
+  private crowdHeads!: THREE.InstancedMesh;
+  private arms!: THREE.InstancedMesh;
+  private fireworks!: THREE.InstancedMesh;
+  private people: THREE.Matrix4[] = [];
+  private headPositions: THREE.Matrix4[] = [];
   private dummy = new THREE.Object3D();
 
-  constructor(level: number, length: number, title: string) {
+  private circuit?: Circuit;
+  constructor(level: number, length: number, title: string, circuit?: Circuit) {
+    this.circuit = circuit;
     const width = roadWidth();
     const boxes: Instance[] = [], bodies: Instance[] = [], heads: Instance[] = [];
-    const colors = [0xe35b45, 0x54a8dc, 0xf4bf50, 0x70b889, 0xd68fcb, 0xe9e7d8];
+    const colors = [0xf25b85, 0x52b8ef, 0xffcf48, 0x44cf85, 0xb68aff, 0xff8851, 0xf3f6ff];
     const dummy = new THREE.Object3D();
     const add = (list: Instance[], frame: THREE.Matrix4, x: number, y: number, z: number,
       sx: number, sy: number, sz: number, color: number) => {
@@ -28,9 +38,10 @@ export class RaceVenue {
     const zones = [-42, -length * 0.28, -length * 0.52, -length * 0.76, -length + 35];
     for (const [zone, z] of zones.entries()) {
       for (const side of [-1, 1]) {
+        const f = this.circuit?.frame(-z) ?? { x: roadX(z), z, yaw: roadDir(z) };
         const frame = new THREE.Matrix4().compose(
-          new THREE.Vector3(roadX(z), 0, z),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), roadDir(z)),
+          new THREE.Vector3(f.x, 0, f.z),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), f.yaw),
           new THREE.Vector3(1, 1, 1),
         );
         for (let row = 0; row < 6; row++) {
@@ -45,6 +56,7 @@ export class RaceVenue {
             add(bodies, frame, x, y + 0.48, sz, 0.55, 0.82, 0.54, shirt);
             add(heads, frame, x, y + 1.08, sz, 0.28, 0.3, 0.28,
               [0xe3b18b, 0xa9704e, 0x78482f, 0xf1c6a5][Math.floor(hash(n, 6) * 4)]);
+            add(boxes, frame, x - side * 0.34, y + 0.12, sz, 0.55, 0.23, 0.48, 0x334859);
             if (hash(n, 8) > 0.68) {
               add(boxes, frame, x - side * 0.35, y + 0.92, sz + 0.35, 0.18, 0.65, 0.18, shirt);
             }
@@ -56,15 +68,14 @@ export class RaceVenue {
           new THREE.PlaneGeometry(2.4, 1.35),
           new THREE.MeshStandardMaterial({ color: colors[(level + zone + 2) % colors.length], side: THREE.DoubleSide }),
         );
-        const flagX = side * (width / 2 + 9);
-        const flagZ = z - 12;
-        flag.position.set(roadX(flagZ) + flagX, 7.3, flagZ);
-        flag.rotation.y = roadDir(flagZ);
+        const flagPosition = new THREE.Vector3(side * (width / 2 + 9), 7.3, -12).applyMatrix4(frame);
+        flag.position.copy(flagPosition);
+        flag.rotation.y = f.yaw;
         this.group.add(flag);
         this.flags.push(flag);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 7.7, 6),
           new THREE.MeshStandardMaterial({ color: 0x98a4b3 }));
-        pole.position.set(flag.position.x, 3.85, flagZ);
+        pole.position.copy(flagPosition); pole.position.y = 3.85;
         this.group.add(pole);
         const lightX = side * (width / 2 + 14);
         add(boxes, frame, lightX, 4.8, 12, 0.22, 9.6, 0.22, 0x718091);
@@ -76,12 +87,24 @@ export class RaceVenue {
       items.forEach((item, i) => { mesh.setMatrixAt(i, item.matrix); mesh.setColorAt(i, item.color); });
       mesh.instanceMatrix.needsUpdate = true;
       this.group.add(mesh);
+      return mesh;
     };
     batch(new THREE.BoxGeometry(1, 1, 1), boxes);
-    batch(new THREE.BoxGeometry(1, 1, 1), bodies);
-    batch(new THREE.SphereGeometry(1, 6, 5), heads);
-    this.addBanner(-32, "START · APEX VALLEY", width);
-    this.addBanner(-length, title.toUpperCase(), width);
+    this.crowdBodies = batch(new THREE.BoxGeometry(1, 1, 1), bodies);
+    this.crowdHeads = batch(new THREE.SphereGeometry(1, 6, 5), heads);
+    this.people = bodies.map(b => b.matrix.clone());
+    this.headPositions = heads.map(h => h.matrix.clone());
+    this.arms = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ roughness: 0.8 }), bodies.length * 2);
+    bodies.forEach((b,i) => { this.arms.setColorAt(i*2,b.color); this.arms.setColorAt(i*2+1,b.color); });
+    this.group.add(this.arms);
+    this.fireworks = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 5, 4),
+      new THREE.MeshBasicMaterial(), 420);
+    for (let i=0;i<420;i++) this.fireworks.setColorAt(i,new THREE.Color(colors[i % colors.length]));
+    this.fireworks.visible = false;
+    this.group.add(this.fireworks);
+    this.addBanner(0, "START / FINISH · APEX VALLEY", width);
+    this.addBanner(-length * 0.52, title.toUpperCase(), width);
     this.confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.22, 0.38),
       new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 240);
     for (let i = 0; i < this.confetti.count; i++) this.confetti.setColorAt(i, new THREE.Color(colors[i % colors.length]));
@@ -117,31 +140,63 @@ export class RaceVenue {
       new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, emissive: 0x17202a }));
     banner.position.y = 8.3;
     frame.add(banner);
-    frame.position.set(roadX(z), 0, z);
-    frame.rotation.y = roadDir(z);
+    const f = this.circuit?.frame(-z) ?? { x: roadX(z), z, yaw: roadDir(z) };
+    frame.position.set(f.x, 0, f.z);
+    frame.rotation.y = f.yaw;
     this.group.add(frame);
   }
 
   celebrate(z: number): void {
     this.elapsed = 0;
+    const f = this.circuit?.frame(-z) ?? { x: roadX(z), z };
     this.particles = Array.from({ length: this.confetti.count }, (_, i) => {
       const angle = hash(i, 12) * Math.PI * 2;
       const speed = 3 + hash(i, 13) * 8;
       return {
-        x: roadX(z) + (hash(i, 14) - 0.5) * roadWidth(), y: 2 + hash(i, 15) * 4, z: z + (hash(i, 16) - 0.5) * 18,
+        x: f.x + (hash(i, 14) - 0.5) * roadWidth(), y: 2 + hash(i, 15) * 4, z: f.z + (hash(i, 16) - 0.5) * 18,
         vx: Math.cos(angle) * speed, vy: 5 + hash(i, 17) * 8, vz: Math.sin(angle) * speed, spin: hash(i, 18) * 9,
       };
     });
     this.confetti.visible = true;
+    this.fireworks.position.set(f.x, 0, f.z);
+    this.fireworks.visible = true;
   }
 
   update(dt: number): void {
     this.time += dt;
     this.flags.forEach((flag, i) => { flag.rotation.z = Math.sin(this.time * 3 + i) * 0.12; });
+    this.crowdTick += dt;
+    if (this.crowdTick >= 0.09) {
+    this.crowdTick = 0;
+    const body = new THREE.Matrix4(), head = new THREE.Matrix4(), arm = new THREE.Object3D();
+    const cheering = this.elapsed >= 0;
+    for (let i=0;i<this.people.length;i++) {
+      const base = this.people[i];
+      const e = base.elements;
+      const wave = Math.sin(this.time * (cheering ? 8 : 2.5) + i * 0.7);
+      const lift = cheering ? 0.25 + Math.max(0, wave) * 0.38 : 0;
+      body.copy(base); body.elements[13] += lift;
+      this.crowdBodies.setMatrixAt(i,body);
+      this.crowdHeads.getMatrixAt(i,head);
+      // Keep each head anchored to its original seated position.
+      const originalHead = this.headPositions[i];
+      head.copy(originalHead); head.elements[13] += lift;
+      this.crowdHeads.setMatrixAt(i,head);
+      for (let side=0;side<2;side++) {
+        const sign=side ? 1 : -1;
+        arm.position.set(e[12] + sign * 0.32, e[13] + (cheering ? 0.42 + lift : 0.02), e[14]);
+        arm.rotation.set(0,0,sign * (cheering ? -0.5 - wave * 0.4 : -0.3));
+        arm.scale.set(0.15, cheering ? 0.82 : 0.55, 0.16);
+        arm.updateMatrix(); this.arms.setMatrixAt(i*2+side,arm.matrix);
+      }
+    }
+    this.crowdBodies.instanceMatrix.needsUpdate = true;
+    this.crowdHeads.instanceMatrix.needsUpdate = true;
+    this.arms.instanceMatrix.needsUpdate = true;
+    }
     if (this.elapsed < 0) return;
     this.elapsed += dt;
-    const t = this.elapsed;
-    if (t > 5) { this.confetti.visible = false; this.elapsed = -1; return; }
+    const t = this.elapsed % 5;
     this.particles.forEach((p, i) => {
       const d = this.dummy;
       d.position.set(p.x + p.vx * t, Math.max(0.1, p.y + p.vy * t - 2.8 * t * t), p.z + p.vz * t);
@@ -151,6 +206,22 @@ export class RaceVenue {
       d.updateMatrix();
       this.confetti.setMatrixAt(i, d.matrix);
     });
+    for (let i=0;i<420;i++) {
+      const burst = Math.floor(i / 70);
+      const age = t - burst * 0.45;
+      const a = hash(i, 21) * Math.PI * 2;
+      const elevation = hash(i, 22) * 2 - 1;
+      const radius = Math.max(0,age) * (6 + hash(i, 23)*5);
+      const d = this.dummy;
+      d.position.set((burst-2.5)*6 + Math.cos(a)*radius*Math.sqrt(1-elevation*elevation),
+        12 + (burst%3)*2 + elevation*radius - Math.max(0,age)*Math.max(0,age)*1.8,
+        Math.sin(a)*radius*Math.sqrt(1-elevation*elevation));
+      d.rotation.set(0,0,0);
+      d.scale.setScalar(age > 0 ? Math.max(0,1-age/2.8) : 0);
+      d.updateMatrix(); this.fireworks.setMatrixAt(i,d.matrix);
+    }
+    this.fireworks.instanceMatrix.needsUpdate = true;
+    this.fireworks.frustumCulled = false;
     this.confetti.instanceMatrix.needsUpdate = true;
     this.confetti.frustumCulled = false;
   }
