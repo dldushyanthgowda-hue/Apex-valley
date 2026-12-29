@@ -1,4 +1,4 @@
-export type BodyStyle = "coupe" | "hatch" | "suv" | "wagon" | "super";
+export type BodyStyle = "coupe" | "hatch" | "suv" | "wagon" | "super" | "truck" | "cyber";
 
 export type CarDef = {
   id: string;
@@ -116,8 +116,26 @@ export const CAR_CATALOG: CarDef[] = [
   },
 ];
 
+const prefixes = ["Pine","Canyon","Lake","Highland","Coast","Dust","Summit","Wind","Twilight","Apex"];
+const suffixes = ["Runner","Falcon","Comet","Ranger","Nova","Storm","Titan","Vortex","Horizon","Crown"];
+const finishes = [0x2d8052,0x607f96,0xc5a46a,0x5274a0,0x98554c,0x557d74,0x727b89,0x795c91,0x487f83,0x999b9c];
+export const SEASON_CARS: CarDef[] = Array.from({length:100},(_,i)=>{
+  const body = (["coupe","truck","cyber"] as const)[i%3];
+  return {
+    id: `season-${i+1}`, name: `${prefixes[Math.floor(i/10)]} ${suffixes[i%10]}`,
+    price: 0, color: finishes[i%10], accent: 0xd2d8d5, glass: 0x162b32,
+    maxSpeed: (body==="truck"?43:body==="cyber"?49:46)+(i%7),
+    acceleration: (body==="truck"?16:20)+(i%4),
+    handling: (body==="truck"?1.3:body==="cyber"?1.65:1.75)+(i%3)*0.03,
+    grip: (body==="truck"?8.5:7.2)+(i%3)*0.15,
+    nitroPower: 11+i%5, scale: body==="truck"?[1.08,1.1,1.12]:body==="cyber"?[1.06,0.94,1.08]:[1,0.95,1.03],
+    body, description: `Season ${i+1} exclusive · ${body==="cyber"?"Cyber truck":body==="truck"?"Pickup truck":"Sports car"}`,
+  };
+});
+export const ALL_CARS = [...CAR_CATALOG,...SEASON_CARS];
+export function isSeasonCar(id: string): boolean { return SEASON_CARS.some(c=>c.id===id); }
 export function getCar(id: string): CarDef {
-  return CAR_CATALOG.find((car) => car.id === id) ?? CAR_CATALOG[0];
+  return ALL_CARS.find((car) => car.id === id) ?? CAR_CATALOG[0];
 }
 
 export function topSpeedKmh(car: CarDef): number {

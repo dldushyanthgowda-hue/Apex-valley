@@ -998,3 +998,7 @@
 @media(max-width:700px) {
   .showroom-stats { display: block; }
 }
+.feature-copy .season-gift { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: #b0f9bd; font-size: .82rem; }
+.career-screen > .circuit-feature { flex: 0 0 auto; min-height: 170px; }
+.career-screen .feature-copy { min-width: 0; }
+.circuit-feature .track-map { height: 140px; }

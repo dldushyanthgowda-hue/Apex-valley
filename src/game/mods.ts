@@ -1,4 +1,4 @@
-import type { CarDef } from "./catalog";
+import { ALL_CARS, SEASON_CARS, type CarDef } from "./catalog.ts";
 
 export const MODS = [
   { id: "street-tires", slot: "tires", name: "Street tires", detail: "Balanced grip" },
@@ -13,16 +13,24 @@ export const MODS = [
   { id: "tiger-skin", slot: "skin", name: "Tiger stripes", detail: "Angular stripe design" },
   { id: "circuit-skin", slot: "skin", name: "Circuit lines", detail: "Racing stripe design" },
 ] as const;
-export type ModId = typeof MODS[number]["id"];
-export type ModSlot = typeof MODS[number]["slot"];
+export type ModId = typeof MODS[number]["id"] | "stock-signature" | `signature-${string}`;
+export type ModSlot = typeof MODS[number]["slot"] | "signature";
 export type Loadout = Record<ModSlot, ModId>;
-export const STOCK: Loadout = { tires:"street-tires", engine:"stock-engine", suspension:"stock-suspension", skin:"stock-skin" };
-export const MOD_SLOTS: ModSlot[] = ["tires","engine","suspension","skin"];
+export const STOCK: Loadout = { signature: "stock-signature", tires:"street-tires", engine:"stock-engine", suspension:"stock-suspension", skin:"stock-skin" };
+export const MOD_SLOTS: ModSlot[] = ["tires","engine","suspension","skin","signature"];
+export const SIGNATURES = ALL_CARS.map((car)=>({
+  id: `signature-${car.id}` as ModId, slot: "signature" as const, carId: car.id,
+  name: `${car.name} ${car.body==="truck"?"Off-road kit":car.body==="cyber"?"Power module":"Sport kit"}`,
+  detail: car.body==="truck"?"+15% grip":car.body==="cyber"?"+12% acceleration":"+5% speed",
+}));
+export const ALL_MODS = [...MODS, {id:"stock-signature" as ModId, slot:"signature" as const, name:"Standard setup",detail:"Original performance"}, ...SIGNATURES];
+export function modsForCar(id: string) { return ALL_MODS.filter(m=>!("carId" in m) || m.carId===id); }
 export function tunedCar(car: CarDef, load: Loadout): CarDef {
+  const signature = load.signature === `signature-${car.id}`;
   return { ...car,
-    grip: car.grip * (load.tires === "race-tires" ? 1.22 : load.tires === "sport-tires" ? 1.12 : 1),
-    acceleration: car.acceleration * (load.engine === "race-engine" ? 1.18 : load.engine === "sport-engine" ? 1.1 : 1),
-    maxSpeed: car.maxSpeed * (load.engine === "race-engine" ? 1.05 : 1),
+    grip: car.grip * (signature && car.body==="truck" ? 1.15 : 1) * (load.tires === "race-tires" ? 1.22 : load.tires === "sport-tires" ? 1.12 : 1),
+    acceleration: car.acceleration * (signature && car.body==="cyber" ? 1.12 : 1) * (load.engine === "race-engine" ? 1.18 : load.engine === "sport-engine" ? 1.1 : 1),
+    maxSpeed: car.maxSpeed * (signature && car.body!=="truck" && car.body!=="cyber" ? 1.05 : 1) * (load.engine === "race-engine" ? 1.05 : 1),
     handling: car.handling * (load.suspension === "sport-suspension" ? 1.1 : 1),
   };
 }
@@ -32,21 +40,21 @@ export function levelPrize(level: number): ModId | null {
   const pool = ["sport-tires","sport-engine","sport-suspension","tiger-skin","circuit-skin"] as const;
   return level % 2 === 0 ? pool[(Math.floor(level/2)-1)%pool.length] : null;
 }
-export function giftCar(level: number, owned: string[]): string | undefined {
-  if (level % 10 !== 0) return;
-  const cars = ["sprint","trail","volt","ember","phantom"];
-  const start = Math.floor(level/10)-1;
-  return Array.from({length:cars.length},(_,i)=>cars[(start+i)%cars.length]).find(id=>!owned.includes(id));
+export function seasonGift(level: number, records: Record<number, unknown>, owned: string[]): string | undefined {
+  const season = Math.ceil(level/10);
+  if (season < 1 || season > SEASON_CARS.length) return;
+  const start=(season-1)*10+1;
+  for(let id=start;id<start+10;id++) if(id!==level && !records[id]) return;
+  const id=SEASON_CARS[season-1].id;
+  return owned.includes(id) ? undefined : id;
 }
 
-export function firstWinReward(level: number, cash: number, rewarded: boolean, ownedMods: ModId[], ownedCars: string[]) {
+export function firstWinReward(level: number, cash: number, rewarded: boolean, ownedMods: ModId[], _ownedCars: string[]) {
   if (rewarded) return null;
   let modId = levelPrize(level);
   if (modId && ownedMods.includes(modId)) modId = null;
   if (level % 5 === 0 && level % 10 !== 0 && !modId) {
     modId = (["race-tires","race-engine","tiger-skin","circuit-skin"] as const).find(id=>!ownedMods.includes(id)) ?? null;
   }
-  const carId = giftCar(level, ownedCars);
-  return { cash: cash + (level % 10 === 0 && !carId ? 1500 : 0),
-    ...(modId ? {modId} : {}), ...(carId ? {carId} : {}) };
+  return { cash, ...(modId ? {modId} : {}) };
 }

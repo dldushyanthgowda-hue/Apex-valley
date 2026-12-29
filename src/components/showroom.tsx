@@ -1,24 +1,27 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Flag, Timer, Wrench, Lock, Check, Gauge } from "lucide-react";
-import { CAR_CATALOG, getCar, topSpeedKmh } from "@/game/catalog";
-import { MODS, MOD_SLOTS, tunedCar, levelPrize, type ModSlot } from "@/game/mods";
+import { CAR_CATALOG, SEASON_CARS, isSeasonCar, topSpeedKmh } from "@/game/catalog";
+import { modsForCar, MOD_SLOTS, STOCK, tunedCar, levelPrize, type ModSlot } from "@/game/mods";
 import { gameApi, useGameStore } from "@/game/store";
 
 export function Showroom() {
   const save = useGameStore(s=>s.save);
   const mode = useGameStore(s=>s.mode);
-  const [index,setIndex] = useState(()=>Math.max(0,CAR_CATALOG.findIndex(c=>c.id===save.selectedCar)));
+  const cars = [...CAR_CATALOG,...SEASON_CARS.filter(c=>save.ownedCars.includes(c.id))];
+  const [index,setIndex] = useState(()=>Math.max(0,cars.findIndex(c=>c.id===save.selectedCar)));
   const [slot,setSlot] = useState<ModSlot>("tires");
-  const car = CAR_CATALOG[index], owned = save.ownedCars.includes(car.id);
+  const car = cars[index] ?? cars[0], owned = save.ownedCars.includes(car.id);
   const active = save.selectedCar===car.id;
-  const stats = tunedCar(car,save.loadout);
+  const loadout = save.carLoadouts[car.id] ?? (active ? save.loadout : STOCK);
+  const stats = tunedCar(car,loadout);
   const browse = (direction: number) => {
-    const next = (index+direction+CAR_CATALOG.length)%CAR_CATALOG.length;
+    const next = (index+direction+cars.length)%cars.length;
     setIndex(next);
-    if(save.ownedCars.includes(CAR_CATALOG[next].id)) gameApi.selectCar(CAR_CATALOG[next].id);
-    else gameApi.previewCar(CAR_CATALOG[next].id);
+    if(save.ownedCars.includes(cars[next].id)) gameApi.selectCar(cars[next].id);
+    else gameApi.previewCar(cars[next].id);
   };
   const unlockHint = (id: string) => {
+    if(id.startsWith("signature-")) return "Included with this vehicle";
     for(let n=1;n<=1000;n++) if(levelPrize(n)===id) return `Career level ${n}`;
     return "Career reward";
   };
@@ -38,13 +41,13 @@ export function Showroom() {
           {MOD_SLOTS.map(s=><button key={s} className={slot===s?"active":""} aria-pressed={slot===s} onClick={()=>setSlot(s)}>{s}</button>)}
         </div>
         <div className="mod-options">
-          {MODS.filter(m=>m.slot===slot).map(m=>{
-            const unlocked=save.ownedMods.includes(m.id), equipped=save.loadout[slot]===m.id;
+          {modsForCar(car.id).filter(m=>m.slot===slot).map(m=>{
+            const unlocked=owned && save.ownedMods.includes(m.id), equipped=loadout[slot]===m.id;
             return <button key={m.id} className={equipped?"equipped":""} disabled={!unlocked} onClick={()=>{
               gameApi.equipMod(m.id);
               if(!owned) gameApi.previewCar(car.id);
             }}>
-              <span><strong>{m.name}</strong><small>{unlocked?m.detail:unlockHint(m.id)}</small></span>
+              <span><strong>{m.name}</strong><small>{unlocked || m.slot==="signature" ? m.detail : unlockHint(m.id)}</small></span>
               {equipped?<Check size={16}/>:unlocked?<span className="equip-text">Equip</span>:<Lock size={15}/>}
             </button>;
           })}
@@ -65,15 +68,15 @@ export function Showroom() {
           else if(!active) gameApi.selectCar(car.id);
           else if(mode==="trial") gameApi.startDrive();
         }}>{!owned ? `Buy · $${car.price.toLocaleString()}` : !active ? "Select car" : mode==="trial" ? "Start time trial" : "Selected"}</button>
-        <small>Balance · ${save.cash.toLocaleString()}</small>
+        <small>{isSeasonCar(car.id) ? "Season reward · Owned" : `Balance · $${save.cash.toLocaleString()}`}</small>
         {!owned && save.cash<car.price && <small>Need ${(car.price-save.cash).toLocaleString()} more</small>}
       </div>
       <div className="car-carousel">
         <button aria-label="Previous car" onClick={()=>browse(-1)}><ArrowLeft size={21}/></button>
-        <span>{String(index+1).padStart(2,"0")} / {String(CAR_CATALOG.length).padStart(2,"0")}</span>
+        <span>{String(index+1).padStart(2,"0")} / {String(cars.length).padStart(2,"0")}</span>
         <button aria-label="Next car" onClick={()=>browse(1)}><ArrowRight size={21}/></button>
       </div>
-      <div className="bottom-tip">Parts are shared across your garage.</div>
+      <div className="bottom-tip">Setups are saved per vehicle.</div>
     </footer>
   </section>;
 }

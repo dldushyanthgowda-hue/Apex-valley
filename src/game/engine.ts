@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { MODS, firstWinReward, tunedCar, type ModId } from "./mods";
-import { getCar, type CarDef } from "./catalog";
+import { ALL_MODS, STOCK, firstWinReward, seasonGift, tunedCar, type ModId } from "./mods";
+import { getCar, isSeasonCar, type CarDef } from "./catalog";
 import { Input } from "./input";
 import { CAREER_LEVELS, betterRecord, gradeCareer, impactDamage, damageSpeedFactor } from "./career";
 import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
@@ -150,7 +150,7 @@ export class ApexGame {
     this.world = new World(this.scene);
     this.world.ensureAround(0);
 
-    this.built = createCarMesh(this.car(), this.save.loadout.skin);
+    this.built = createCarMesh(this.car(), this.save.loadout.skin, this.save.loadout.signature);
     this.scene.add(this.built.group);
     this.driver = createDriver();
     this.driver.visible = false;
@@ -221,7 +221,7 @@ export class ApexGame {
     gameApi.selectLevel = (level) => this.selectLevel(level);
     gameApi.selectCar = (id) => this.selectCar(id);
     gameApi.buyCar = (id) => this.buyCar(id);
-    gameApi.previewCar = (id) => this.replaceCar(tunedCar(getCar(id), this.save.loadout));
+    gameApi.previewCar = (id) => this.replaceCar(tunedCar(getCar(id), this.save.carLoadouts[id] ?? STOCK), this.save.carLoadouts[id]?.skin ?? STOCK.skin, this.save.carLoadouts[id]?.signature ?? STOCK.signature);
     gameApi.equipMod = (id) => this.equipMod(id);
     gameApi.setMode = (mode) => this.setMode(mode);
     gameApi.touch = (id, down, pointerId) => this.input.setTouch(id, down, pointerId);
@@ -237,7 +237,7 @@ export class ApexGame {
   }
 
   private pushSave(): void {
-    useGameStore.getState().setSave({ ...this.save, ownedCars: [...this.save.ownedCars], ownedMods: [...this.save.ownedMods], loadout: {...this.save.loadout} });
+    useGameStore.getState().setSave({ ...this.save, ownedCars: [...this.save.ownedCars], ownedMods: [...this.save.ownedMods], loadout: {...this.save.loadout}, carLoadouts: structuredClone(this.save.carLoadouts) });
   }
 
   private announce(text: string, ms = 2800): void {
@@ -256,9 +256,9 @@ export class ApexGame {
     useGameStore.getState().setMode(mode);
   }
 
-  private replaceCar(def: CarDef): void {
+  private replaceCar(def: CarDef, skin = this.save.loadout.skin, signature = this.save.loadout.signature): void {
     const previous = this.built;
-    const next = createCarMesh(def, this.save.loadout.skin);
+    const next = createCarMesh(def, skin, signature);
     next.group.position.copy(previous.group.position);
     next.group.rotation.copy(previous.group.rotation);
     this.scene.remove(previous.group);
@@ -281,9 +281,10 @@ export class ApexGame {
   }
 
   equipMod(id: ModId): void {
-    const mod = MODS.find(m=>m.id===id);
-    if (!mod || !this.save.ownedMods.includes(id)) return;
+    const mod = ALL_MODS.find(m=>m.id===id);
+    if (!mod || !this.save.ownedMods.includes(id) || ("carId" in mod && mod.carId!==this.save.selectedCar)) return;
     this.save.loadout[mod.slot] = id;
+    this.save.carLoadouts[this.save.selectedCar] = {...this.save.loadout};
     this.replaceCar(this.car());
     this.persist();
   }
@@ -291,21 +292,27 @@ export class ApexGame {
   selectCar(id: string): void {
     if (!this.save.ownedCars.includes(id)) return;
     this.save.selectedCar = id;
+    this.save.loadout = {...(this.save.carLoadouts[id] ?? STOCK)};
     this.replaceCar(this.car());
     this.persist();
     useGameStore.getState().setHud({ carName: this.car().name });
   }
 
   buyCar(id: string): void {
+    if (isSeasonCar(id)) return;
     const def = getCar(id);
-    if (this.save.ownedCars.includes(id)) return;
+    if (def.id !== id || this.save.ownedCars.includes(id)) return;
     if (this.save.cash < def.price) {
       this.announce("Need $" + def.price.toLocaleString() + " for " + def.name + ".");
       return;
     }
     this.save.cash -= def.price;
     this.save.ownedCars.push(id);
+    this.save.ownedMods.push(`signature-${id}`);
+    this.save.carLoadouts[id] = {...STOCK};
+    this.save.loadout = {...STOCK};
     this.save.selectedCar = id;
+    this.save.loadout = {...(this.save.carLoadouts[id] ?? STOCK)};
     this.replaceCar(this.car());
     this.audio.unlock();
     this.audio.buy();
@@ -947,6 +954,13 @@ export class ApexGame {
       }
       const record = { medal, seconds: this.careerSeconds };
       this.save.careerRecords[level.id] = betterRecord(this.save.careerRecords[level.id], record);
+      const gift = seasonGift(level.id, this.save.careerRecords, this.save.ownedCars);
+      if (gift) {
+        box = { ...(box ?? {cash:0}), carId: gift };
+        this.save.ownedCars.push(gift);
+        this.save.ownedMods.push(`signature-${gift}`);
+        this.save.carLoadouts[gift] = {...STOCK};
+      }
       this.save.level = Math.max(this.save.level, Math.min(CAREER_LEVELS.length, level.id + 1));
       this.audio.checkpoint();
       this.audio.celebrate();

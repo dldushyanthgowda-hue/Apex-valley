@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Lock, Trophy, Gift, Flag, Route, ChevronRight } from "lucide-react";
 import { CAREER_LEVELS, LEVELS_PER_SESSION, SESSION_COUNT } from "@/game/career";
 import { MODS } from "@/game/mods";
-import { getCar } from "@/game/catalog";
+import { getCar, SEASON_CARS } from "@/game/catalog";
 import { TrackMap } from "./track-map";
 import { formatTime } from "@/game/progress";
 import { gameApi, useGameStore } from "@/game/store";
@@ -14,6 +14,8 @@ export function CareerScreen() {
   const complete = Object.keys(save.careerRecords).length;
   const session = Math.floor((selected - 1) / LEVELS_PER_SESSION) + 1;
   const unlockedSession = Math.floor((save.level - 1) / LEVELS_PER_SESSION) + 1;
+  const seasonCar = SEASON_CARS[session-1];
+  const seasonComplete = Array.from({length:LEVELS_PER_SESSION},(_,i)=>save.careerRecords[(session-1)*LEVELS_PER_SESSION+i+1]).every(Boolean);
   const rounds = CAREER_LEVELS.slice((session - 1) * LEVELS_PER_SESSION, session * LEVELS_PER_SESSION);
   return (
     <section className="career-screen" aria-label="Career levels">
@@ -43,7 +45,8 @@ export function CareerScreen() {
         <div className="feature-copy">
           <p className="eyebrow"><Route size={16} /> Circuit directory · Season {session}</p>
           <h2>{level.sessionName}</h2>
-          <p>10 connected circuits · {level.special ? "Rival showdown" : "Championship race"}</p>
+          <p>10 circuits · {level.special ? "Rival showdown" : "Championship race"}</p>
+          <p className="season-gift"><Gift size={15}/> {seasonComplete ? "Earned" : "Season gift"} · {seasonCar.name}</p>
         </div>
         <TrackMap seed={level.id} />
       </div>

@@ -52,7 +52,7 @@ function makeWheel(black: THREE.Material, rimColor: number): THREE.Group {
   return wheel;
 }
 
-export function createCarMesh(def: CarDef, skin: ModId = "stock-skin"): BuiltCar {
+export function createCarMesh(def: CarDef, skin: ModId = "stock-skin", signature: ModId = "stock-signature"): BuiltCar {
   const group = new THREE.Group();
   group.name = "player-car";
   const bodyMat = mat(def.color, { metalness: 0.58, roughness: 0.28 });
@@ -82,31 +82,36 @@ export function createCarMesh(def: CarDef, skin: ModId = "stock-skin"): BuiltCar
   box(group, 4.18, 0.3, 2.55, bodyMat, 0, 1.48 + cabinLift * 0.15, -2.45 * length);
   box(group, 2.35, 0.12, 2.15, bodyMat, 0, 1.66 + cabinLift * 0.15, -2.48 * length);
 
-  const cabin = box(
-    group,
-    style === "super" ? 3.35 : 3.55,
-    (style === "suv" ? 1.42 : 1.18) * height,
-    style === "wagon" ? 4.2 : 3.55,
-    glass,
-    0,
-    2.02 + cabinLift,
-    style === "wagon" ? 0.85 : 0.45,
-  );
-  cabin.scale.set(1, 1, 0.96);
+  if (style === "cyber") {
+    const profile = new THREE.Shape();
+    profile.moveTo(-1.9,1.55); profile.lineTo(-0.6,2.85);
+    profile.lineTo(1.35,2.9); profile.lineTo(2.5,1.55); profile.closePath();
+    const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(profile,{depth:3.8,bevelEnabled:false}),bodyMat);
+    shell.rotation.y = -Math.PI/2; shell.position.x = 1.9; shell.castShadow = true; group.add(shell);
+    const windshield = box(group,3.35,0.04,1.72,glass,0,2.24,-1.24);
+    windshield.rotation.x = -Math.PI/4;
+    for (const x of [-1.93,1.93]) {
+      const window = box(group,0.035,0.65,1.55,glass,x,2.36,0.25);
+      window.rotation.x = 0.03;
+    }
+  } else {
+    const cabin = box(group, style === "super" ? 3.35 : 3.55,
+      (style === "suv" ? 1.42 : 1.18) * height,
+      style === "wagon" ? 4.2 : style === "truck" ? 2.9 : 3.55,
+      glass, 0, 2.02 + cabinLift, style === "wagon" ? 0.85 : style === "truck" ? -0.95 : 0.45);
+    cabin.scale.set(1, 1, 0.96);
+    box(group,3.62,0.16,style === "wagon" ? 3.8 : style === "truck" ? 2.8 : 3.25,
+      bodyMat,0,2.64+cabinLift+(style==="suv"?0.18:0),
+      style === "wagon" ? 0.7 : style === "truck" ? -0.95 : 0.48);
+  }
+  if (style === "truck" || style === "cyber") {
+    box(group,3.8,0.06,2.1,black,0,1.46,2.8);
+    for (const x of [-2.05,2.05]) box(group,0.3,0.48,2.3,bodyMat,x,1.62,2.8);
+    box(group,4.2,0.4,0.25,bodyMat,0,1.6,3.9);
+  }
 
-  box(
-    group,
-    3.62,
-    0.16,
-    style === "wagon" ? 3.8 : 3.25,
-    bodyMat,
-    0,
-    2.64 + cabinLift + (style === "suv" ? 0.18 : 0),
-    style === "wagon" ? 0.7 : 0.48,
-  );
-
-  for (const x of [-1.58, 1.58]) {
-    const pillar = box(group, 0.16, 1.15, 0.18, bodyMat, x, 2.12 + cabinLift, -1.12);
+  if (style !== "cyber") for (const x of [-1.58, 1.58]) {
+    const pillar = box(group, 0.16, 1.15, 0.18, bodyMat, x, 2.12 + cabinLift, style === "truck" ? -2.2 : -1.12);
     pillar.rotation.x = -0.15;
   }
 
@@ -160,6 +165,15 @@ export function createCarMesh(def: CarDef, skin: ModId = "stock-skin"): BuiltCar
     if (front) frontWheels.push(wheel);
   }
 
+  if (signature === `signature-${def.id}`) {
+    if (style === "truck") {
+      for (const x of [-2.2,2.2]) box(group,0.3,0.25,5,accentMat,x,1.15,0);
+    } else if (style === "cyber") {
+      for (const x of [-1.85,1.85]) box(group,0.16,0.14,2.1,accentMat,x,2.93,0.3);
+    } else {
+      box(group,4.6,0.18,0.8,accentMat,0,2.25,3.7);
+    }
+  }
   if (skin === "tiger-skin" || skin === "circuit-skin") {
     const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 256;
     const ctx = canvas.getContext("2d")!;
