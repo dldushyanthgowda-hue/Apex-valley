@@ -3,11 +3,12 @@ import { getCar, type CarDef } from "./catalog";
 import { Input } from "./input";
 import { CAREER_LEVELS, betterRecord, gradeCareer, prizeBox, impactDamage, damageSpeedFactor } from "./career";
 import { raceObstacles, rivalPlans, racePlace, type RivalPlan } from "./race";
+import { RaceVenue } from "./race-venue";
 import { driftPoints, TRIAL_GATES, TRIAL_FIRST_Z, TRIAL_SPACING } from "./progress";
 import { GameAudio } from "./audio";
 import { loadSave, saveGame, type GameMode, type SaveData } from "./save";
 import { gameApi, useGameStore } from "./store";
-import { World, roadX, roadDir, ROAD_WIDTH, secondaryX, pathDir, setCourseSeed } from "./world";
+import { World, roadX, roadDir, secondaryX, pathDir, setCourseSeed, roadWidth } from "./world";
 import { createCarMesh, createDriver, createTrafficCar, type BuiltCar } from "./vehicles";
 
 const FIXED = 1 / 60;
@@ -83,6 +84,8 @@ export class ApexGame {
   raceBarriers: RaceBarrier[] = [];
   raceScenery = new THREE.Group();
   raceFinish = new THREE.Group();
+  venue: RaceVenue | null = null;
+  victoryAt = 0;
   courseSeed = 0;
   damage = 0;
   impactText = "";
@@ -481,6 +484,11 @@ export class ApexGame {
   }
 
   private clearRace(): void {
+    if (this.venue) {
+      this.scene.remove(this.venue.group);
+      this.venue.dispose();
+      this.venue = null;
+    }
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     this.raceScenery.traverse((obj) => {
@@ -502,15 +510,18 @@ export class ApexGame {
     this.raceFinish.position.set(roadX(-level.length), 0, -level.length);
     this.raceFinish.rotation.y = roadDir(-level.length);
     this.raceFinish.visible = true;
+    this.raceFinish.scale.x = roadWidth() / 18;
+    this.venue = new RaceVenue(level.id, level.length, `SESSION ${level.session} · LEVEL ${level.round}`);
+    this.scene.add(this.venue.group);
     const startLine = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 0.025, 1.2),
+      new THREE.BoxGeometry(roadWidth(), 0.025, 1.2),
       new THREE.MeshStandardMaterial({ color: 0xe9edf2 }),
     );
     startLine.position.set(roadX(-5), 0.18, -5);
     startLine.rotation.y = roadDir(-5);
     this.raceScenery.add(startLine);
     const colors = [0x397db5, 0x4f9767, level.special ? 0xe4a339 : 0xc45040];
-    for (const [i, plan] of rivalPlans(level.special).entries()) {
+    for (const [i, plan] of rivalPlans(level.special, roadWidth()).entries()) {
       const mesh = createTrafficCar(colors[i], level.id * 3 + i);
       if (plan.boss) mesh.scale.setScalar(1.12);
       mesh.position.set(roadX(plan.startZ) + plan.lane, 0, plan.startZ);
@@ -522,7 +533,7 @@ export class ApexGame {
     const white = new THREE.MeshStandardMaterial({ color: 0xf4e9d0, roughness: 0.7 });
     const bar = new THREE.BoxGeometry(2.6, 1.1, 1);
     const stripe = new THREE.BoxGeometry(0.5, 0.95, 1.04);
-    for (const obstacle of raceObstacles(level.id, level.length)) {
+    for (const obstacle of raceObstacles(level.id, level.length, roadWidth())) {
       const mesh = new THREE.Group();
       const body = new THREE.Mesh(bar, orange);
       body.position.y = 0.55;
@@ -570,12 +581,12 @@ export class ApexGame {
       const baseX = roadX(rival.z);
       let targetX = baseX + rival.lane + Math.sin(rival.z * 0.018 + level.id) * 0.8;
       if (rival.boss && this.isDriving && Math.abs(rival.z - player.z) < 26) {
-        targetX = THREE.MathUtils.clamp(player.x, baseX - 6, baseX + 6);
+        targetX = THREE.MathUtils.clamp(player.x, baseX - roadWidth() / 2 + 3, baseX + roadWidth() / 2 - 3);
       }
       for (const barrier of this.raceBarriers) {
         if (!barrier.hit && Math.abs(barrier.z - rival.z) < 18 &&
           Math.abs(targetX - barrier.mesh.position.x) < 3.5) {
-          targetX = roadX(rival.z) + (barrier.lane > 0 ? -3 : 3);
+          targetX = roadX(rival.z) + (barrier.lane > 0 ? -roadWidth() / 4 : roadWidth() / 4);
         }
       }
       rival.mesh.position.x += (targetX - rival.mesh.position.x) * (1 - Math.exp(-2.4 * dt));
@@ -603,7 +614,7 @@ export class ApexGame {
         this.raceImpact("barrier", player.x, player.z);
       }
     }
-    if (player.z <= -level.length && this.world.nearestRoad(player.x, player.z).offset < ROAD_WIDTH) {
+    if (player.z <= -level.length && this.world.nearestRoad(player.x, player.z).offset < roadWidth() / 2 + 1) {
       this.finishRace(racePlace(this.raceRivals.filter((rival) => rival.finished).length));
     }
   }
@@ -768,7 +779,7 @@ export class ApexGame {
     if (Math.abs(pos.x) > 920) pos.x = THREE.MathUtils.clamp(pos.x, -920, 920);
 
     const assist = this.world.nearestRoad(pos.x, pos.z);
-    if (assist.offset > ROAD_WIDTH * 0.85 && assist.offset < 28) {
+    if (assist.offset > roadWidth() * 0.85 && assist.offset < roadWidth() * 1.5) {
       this.vx *= Math.exp(-0.4 * dt);
       this.vz *= Math.exp(-0.4 * dt);
     }
@@ -905,7 +916,10 @@ export class ApexGame {
       this.save.cash += level.reward + (box?.cash ?? 0);
       if (box?.carId && !this.save.ownedCars.includes(box.carId)) this.save.ownedCars.push(box.carId);
       this.audio.checkpoint();
+      this.audio.celebrate();
+      this.venue?.celebrate(-level.length);
     }
+    this.victoryAt = performance.now();
     const store = useGameStore.getState();
     store.setCareerResult({
       level: level.id, medal, seconds: this.careerSeconds, collisions: this.careerCollisions,
@@ -1018,7 +1032,12 @@ export class ApexGame {
     const playerZ = this.isDriving ? this.built.group.position.z : this.driver.position.z;
     this.world.updateVisuals(delta, playerZ);
     this.stepParticles(delta);
-    if (phase !== "garage" && phase !== "career") this.updateCamera(delta);
+    if (phase === "victory") {
+      const t = (performance.now() - this.victoryAt) * 0.00035;
+      const p = this.built.group.position;
+      this.camera.position.set(p.x + Math.cos(t + 0.7) * 13, 5.5 + Math.sin(t) * 2, p.z + Math.sin(t + 0.7) * 13);
+      this.camera.lookAt(p.x, 1.8, p.z);
+    } else if (phase !== "garage" && phase !== "career") this.updateCamera(delta);
     else {
       this.camera.position.set(
         Math.sin(this.built.group.rotation.y * 0.35) * 11 + 2,
@@ -1042,6 +1061,7 @@ export class ApexGame {
         rival.mesh.visible = rival.mesh.position.distanceToSquared(this.camera.position) > 49;
       }
     }
+    this.venue?.update(delta);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1166,6 +1186,8 @@ export class ApexGame {
     window.removeEventListener("resize", this.boundResize);
     document.removeEventListener("visibilitychange", this.boundHide);
     this.audio.dispose();
+    this.venue?.dispose();
+    this.venue = null;
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
     this.scene.traverse((obj) => {

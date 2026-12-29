@@ -12,6 +12,10 @@ export function setCourseSeed(seed: number): void {
   courseSeed = seed;
 }
 
+export function roadWidth(): number {
+  return courseSeed ? 34 + (courseSeed % 5) * 2 : ROAD_WIDTH;
+}
+
 export function roadX(z: number): number {
   if (!courseSeed) return Math.sin(z * 0.0025) * 28 + Math.sin(z * 0.006) * 12 + Math.sin(z * 0.014) * 4;
   const frequency = 0.0018 + ((courseSeed * 17) % 23) * 0.00009;
@@ -97,6 +101,30 @@ function ribbon(
   return mesh;
 }
 
+function curbRibbon(start: number, end: number, side: number, material: THREE.Material): THREE.Mesh {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const count = Math.ceil((end - start) / 8);
+  const red = new THREE.Color(0xd95138), white = new THREE.Color(0xf4efe5);
+  for (let i = 0; i < count; i++) {
+    const z0 = start + i * (end - start) / count;
+    const z1 = start + (i + 1) * (end - start) / count;
+    const color = Math.floor(z0 / 8) % 2 === 0 ? red : white;
+    const a = positions.length / 3;
+    for (const z of [z0, z1]) {
+      const x = roadX(z) + side * (roadWidth() / 2 + 0.6);
+      positions.push(x - 0.6, 0.19, z, x + 0.6, 0.19, z);
+      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    }
+    indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, material);
+}
+
 function makeBillboard(text: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -144,6 +172,7 @@ export class World {
   private asphaltTex: THREE.CanvasTexture;
   private collectedChunks = new Set<number>();
   private skyMaterial: THREE.ShaderMaterial | null = null;
+  private curbMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
 
   constructor(scene: THREE.Scene) {
     this.asphaltTex = makeNoiseTexture(128, "#2a2c2f", 900);
@@ -410,18 +439,32 @@ export class World {
     const startZ = key * CHUNK;
     const endZ = startZ + CHUNK;
     const group = new THREE.Group();
-    group.add(ribbon(roadX, startZ, endZ, ROAD_WIDTH, 0.12, this.asphalt));
-    group.add(ribbon((z) => roadX(z) - ROAD_WIDTH / 2 + 0.2, startZ, endZ, 0.26, 0.16, this.whiteLine));
-    group.add(ribbon((z) => roadX(z) + ROAD_WIDTH / 2 - 0.2, startZ, endZ, 0.26, 0.16, this.whiteLine));
-    group.add(ribbon(secondaryX, startZ, endZ, SECONDARY_WIDTH, 0.12, this.asphalt));
-    group.add(ribbon((z) => secondaryX(z) - SECONDARY_WIDTH / 2 + 0.18, startZ, endZ, 0.22, 0.16, this.yellowLine));
-    group.add(ribbon((z) => secondaryX(z) + SECONDARY_WIDTH / 2 - 0.18, startZ, endZ, 0.22, 0.16, this.yellowLine));
+    const width = roadWidth();
+    group.add(ribbon(roadX, startZ, endZ, width, 0.12, this.asphalt));
+    group.add(ribbon((z) => roadX(z) - width / 2 + 0.2, startZ, endZ, 0.26, 0.16, this.whiteLine));
+    group.add(ribbon((z) => roadX(z) + width / 2 - 0.2, startZ, endZ, 0.26, 0.16, this.whiteLine));
+    if (courseSeed) {
+      group.add(curbRibbon(startZ, endZ, -1, this.curbMaterial));
+      group.add(curbRibbon(startZ, endZ, 1, this.curbMaterial));
+    }
+    if (!courseSeed) {
+      group.add(ribbon(secondaryX, startZ, endZ, SECONDARY_WIDTH, 0.12, this.asphalt));
+      group.add(ribbon((z) => secondaryX(z) - SECONDARY_WIDTH / 2 + 0.18, startZ, endZ, 0.22, 0.16, this.yellowLine));
+      group.add(ribbon((z) => secondaryX(z) + SECONDARY_WIDTH / 2 - 0.18, startZ, endZ, 0.22, 0.16, this.yellowLine));
+    }
 
     for (let z = Math.ceil(startZ / 55) * 55; z < endZ; z += 55) {
       const dash = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 22), this.dashMat);
       dash.position.set(roadX(z), 0.17, z);
       dash.rotation.y = roadDir(z);
       group.add(dash);
+      if (courseSeed) {
+        for (const side of [-1, 1]) {
+          const lane = dash.clone();
+          lane.position.x += side * width / 4;
+          group.add(lane);
+        }
+      }
     }
 
     const tree = this.treePrototype();
@@ -485,7 +528,7 @@ export class World {
   const materials = new Set<THREE.Material>();
   const shared = new Set<THREE.Material>([
     this.asphalt, this.dirt, this.whiteLine, this.yellowLine,
-    this.dashMat, this.treeTrunk, this.treeLeaf,
+    this.dashMat, this.treeTrunk, this.treeLeaf, this.curbMaterial,
   ]);
   const removed = new Set<THREE.Object3D>();
   chunk.group.traverse((obj) => {
@@ -546,8 +589,8 @@ export class World {
     const b = secondaryX(z);
     const da = Math.abs(x - a);
     const db = Math.abs(x - b);
-    if (da <= db) {
-      return { x: a, offset: da, onRoad: da < ROAD_WIDTH * 0.52, heading: roadDir(z) };
+    if (courseSeed || da <= db) {
+      return { x: a, offset: da, onRoad: da < roadWidth() * 0.52, heading: roadDir(z) };
     }
     return {
       x: b,

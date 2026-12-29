@@ -134,6 +134,12 @@ export class GameAudio {
     setTimeout(() => this.blip(780, 0.16, "triangle", 0.1), 80);
   }
 
+  celebrate(): void {
+    this.blip(523, 0.18, "triangle", 0.1);
+    setTimeout(() => this.blip(659, 0.18, "triangle", 0.1), 140);
+    setTimeout(() => this.blip(784, 0.35, "triangle", 0.1), 280);
+  }
+
   cash(): void {
     this.blip(880, 0.08, "sine", 0.08);
     setTimeout(() => this.blip(1180, 0.1, "sine", 0.07), 50);

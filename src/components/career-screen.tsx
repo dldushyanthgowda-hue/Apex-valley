@@ -81,7 +81,7 @@ export function VictoryScreen() {
   return (
     <section className={`victory-screen medal-${result.won ? result.medal : "bronze"}`} aria-label="Level results">
       {result.won && <div className="confetti" aria-hidden="true">
-        {Array.from({ length: 28 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 8) * 0.12}s`, animationDuration: `${2.5 + (i % 4) * 0.35}s` }} />)}
+        {Array.from({ length: 80 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 8) * 0.12}s`, animationDuration: `${2.5 + (i % 4) * 0.35}s` }} />)}
       </div>}
       <div className="victory-card">
         <div className="medal-icon"><Trophy size={36} /></div>

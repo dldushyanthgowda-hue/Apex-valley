@@ -839,3 +839,9 @@
 }
 .rival-meter { width: 52px; height: 5px; border-radius: 9px; overflow: hidden; background: #473929; }
 .rival-meter i { display: block; height: 100%; background: #ffd479; }
+.victory-screen {
+  background: radial-gradient(ellipse at center, rgba(13, 17, 24, 0.48), rgba(9, 11, 16, 0.35));
+}
+.confetti i:nth-child(3n) { background: #63b9e9; }
+.confetti i:nth-child(3n + 1) { background: #f4bf50; }
+.confetti i:nth-child(3n + 2) { background: #e35b45; }
