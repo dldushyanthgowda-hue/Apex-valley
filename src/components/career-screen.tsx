@@ -1,80 +1,71 @@
-import { useEffect, useState } from "react";
-import { Lock, Trophy, Gift, Flag, Route, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Lock, Trophy, Gift, ChevronRight, ChevronLeft, Map, Star } from "lucide-react";
 import { CAREER_LEVELS, LEVELS_PER_SESSION, SESSION_COUNT } from "@/game/career";
 import { MODS } from "@/game/mods";
 import { getCar, SEASON_CARS } from "@/game/catalog";
-import { TrackMap } from "./track-map";
+import { SeasonMap } from "./season-map";
+import { seasonTheme } from "@/game/season-theme";
 import { formatTime } from "@/game/progress";
 import { gameApi, useGameStore } from "@/game/store";
 
 export function CareerScreen() {
-  const save = useGameStore((s) => s.save);
-  const selected = useGameStore((s) => s.selectedLevel);
-  const level = CAREER_LEVELS[selected - 1];
-  const complete = Object.keys(save.careerRecords).length;
-  const session = Math.floor((selected - 1) / LEVELS_PER_SESSION) + 1;
-  const unlockedSession = Math.floor((save.level - 1) / LEVELS_PER_SESSION) + 1;
-  const seasonCar = SEASON_CARS[session-1];
-  const seasonComplete = Array.from({length:LEVELS_PER_SESSION},(_,i)=>save.careerRecords[(session-1)*LEVELS_PER_SESSION+i+1]).every(Boolean);
-  const rounds = CAREER_LEVELS.slice((session - 1) * LEVELS_PER_SESSION, session * LEVELS_PER_SESSION);
-  return (
-    <section className="career-screen" aria-label="Career levels">
-      <header className="career-header">
-        <div>
-          <p className="eyebrow">Apex Valley · Championship</p>
-          <h1>Career</h1>
-          <p>Explore closed circuits, race rivals, and earn championship rewards.</p>
-        </div>
-        <button type="button" className="ghost-btn" onClick={() => gameApi.openGarage()}>Garage</button>
-      </header>
-      <div className="career-progress">
-        <span><Trophy size={17} /> {complete}/{CAREER_LEVELS.length} completed</span>
-        <span>${save.cash.toLocaleString()}</span>
-      </div>
-      <div className="session-picker">
-        <label htmlFor="career-session">Season</label>
-        <select id="career-session" value={session} onChange={(event) => gameApi.selectLevel((Number(event.target.value) - 1) * LEVELS_PER_SESSION + 1)}>
-          {Array.from({ length: SESSION_COUNT }, (_, i) => (
-            <option key={i} value={i + 1} disabled={i + 1 > unlockedSession}>
-              {String(i + 1).padStart(2, "0")} · {CAREER_LEVELS[i * LEVELS_PER_SESSION].sessionName}{i + 1 > unlockedSession ? " · Locked" : ""}
-            </option>
-          ))}
+  const save = useGameStore(s=>s.save);
+  const selected = useGameStore(s=>s.selectedLevel);
+  const [season,setSeason]=useState(()=>Math.ceil(selected/LEVELS_PER_SESSION));
+  const mapRef=useRef<HTMLDivElement>(null);
+  const levels=CAREER_LEVELS.slice((season-1)*LEVELS_PER_SESSION,season*LEVELS_PER_SESSION);
+  const level=levels.find(l=>l.id===selected) ?? levels[0];
+  const theme=seasonTheme(season), gift=SEASON_CARS[season-1];
+  const completed=levels.filter(l=>save.careerRecords[l.id]).length;
+  const complete=Object.keys(save.careerRecords).length;
+  const unlocked=level.id<=save.level;
+  useEffect(()=>{
+    const map=mapRef.current;
+    if(!map) return;
+    const i=Math.max(0,levels.findIndex(l=>l.id===selected));
+    const tops=[1030,945,850,785,680,610,505,430,325,190];
+    map.scrollTop=Math.max(0,(tops[i]/1120)*map.scrollHeight-map.clientHeight*.58);
+    // Center the current stop when entering a season.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[season]);
+  const changeSeason=(n:number)=>{
+    if(n<1 || n>SESSION_COUNT) return;
+    setSeason(n);
+    const first=(n-1)*LEVELS_PER_SESSION+1;
+    if(first<=save.level) gameApi.selectLevel(first);
+  };
+  return <section className="career-map-screen" aria-label="Career world map"
+    style={{"--season-accent":theme.accent,"--season-light":theme.light,"--season-land":theme.land} as React.CSSProperties}>
+    <header className="map-header">
+      <div className="map-title"><span className="map-title-icon"><Map size={21}/></span><div><p>APEX VALLEY · CAREER</p><h1>Season map</h1></div></div>
+      <div className="map-header-right"><span className="map-total"><Star size={15} fill="#ffd66b"/> {complete}/{CAREER_LEVELS.length}</span>
+        <button className="ghost-btn" onClick={()=>gameApi.openGarage()}>Garage</button></div>
+    </header>
+    <div className="season-map-nav">
+      <button aria-label="Previous season" disabled={season===1} onClick={()=>changeSeason(season-1)}><ChevronLeft size={19}/></button>
+      <div className="season-select-wrap">
+        <label htmlFor="map-season">Season {String(season).padStart(2,"0")} · {completed}/10 levels</label>
+        <select id="map-season" value={season} onChange={e=>changeSeason(Number(e.target.value))}>
+          {Array.from({length:SESSION_COUNT},(_,i)=><option key={i} value={i+1}>
+            {String(i+1).padStart(2,"0")} · {CAREER_LEVELS[i*LEVELS_PER_SESSION].sessionName}{i*LEVELS_PER_SESSION+1>save.level?" · Locked":""}
+          </option>)}
         </select>
       </div>
-      <div className="circuit-feature">
-        <div className="feature-copy">
-          <p className="eyebrow"><Route size={16} /> Circuit directory · Season {session}</p>
-          <h2>{level.sessionName}</h2>
-          <p>10 circuits · {level.special ? "Rival showdown" : "Championship race"}</p>
-          <p className="season-gift"><Gift size={15}/> {seasonComplete ? "Earned" : "Season gift"} · {seasonCar.name}</p>
-        </div>
-        <TrackMap seed={level.id} />
-      </div>
-      <div className="level-grid">
-        {rounds.map((item) => {
-          const locked = item.id > save.level;
-          const record = save.careerRecords[item.id];
-          return (
-            <button type="button" key={item.id} className={`level-card${selected === item.id ? " selected" : ""}`}
-              disabled={locked} aria-pressed={selected === item.id} onClick={() => gameApi.selectLevel(item.id)}>
-              <TrackMap seed={item.id} compact />
-              <span className="level-number">Level {String(item.round).padStart(2, "0")}{item.special ? " · Rival duel" : ""}</span>
-              <strong>{item.name}</strong>
-              <span>{locked ? <><Lock size={13} /> Locked</> : record ? <><Trophy size={13} /> {record.medal} · {formatTime(record.seconds)}</> : <><Flag size={13} /> Ready</>}</span>
-            </button>
-          );
-        })}
-      </div>
-      <footer className="career-footer">
-        <div>
-          <p className="eyebrow">Selected route</p>
-          <h2>{level.name}</h2>
-          <p>{level.length.toLocaleString()} m · {level.special ? `Duel: ${level.rival}` : "3 rivals"} · Gold target {formatTime(level.targetSeconds)} · {save.careerRecords[level.id] ? "Reward collected" : `$${level.reward.toLocaleString()} first-win reward`}</p>
-        </div>
-        <button type="button" className="primary-btn" onClick={() => gameApi.startDrive()}>Start level {level.round} <ChevronRight size={18} /></button>
-      </footer>
-    </section>
-  );
+      <button aria-label="Next season" disabled={season===SESSION_COUNT} onClick={()=>changeSeason(season+1)}><ChevronRight size={19}/></button>
+      <div className="season-gift-tag"><Gift size={17}/><span>{completed===10?"Earned":"Season gift"}<strong>{gift.name}</strong></span></div>
+    </div>
+    <div className="map-scroll" ref={mapRef}>
+      <SeasonMap season={season} levels={levels} selected={selected} unlocked={save.level} records={save.careerRecords}
+        onSelect={id=>gameApi.selectLevel(id)}/>
+    </div>
+    <footer className="map-detail">
+      <div><p className="eyebrow">{level.id>save.level?"Locked level":level.special?"Rival showdown":"Race level"} · {level.round}</p>
+        <h2>{level.name}</h2><p>{level.length.toLocaleString()} m · {level.special?level.rival:"3 rivals"}</p></div>
+      <button className="primary-btn" disabled={!unlocked} onClick={()=>gameApi.startDrive()}>
+        {unlocked?`Start level ${level.round}`:"Locked"} <ChevronRight size={17}/>
+      </button>
+    </footer>
+  </section>;
 }
 
 export function VictoryScreen() {
@@ -92,15 +83,19 @@ export function VictoryScreen() {
   }, [boxState, result]);
   if (!result) return null;
   const level = CAREER_LEVELS[result.level - 1];
+  const theme = seasonTheme(level.session);
+  const save = useGameStore.getState().save;
+  const seasonComplete = result.won && Array.from({length:10},(_,i)=>save.careerRecords[(level.session-1)*10+i+1]).every(Boolean);
   return (
-    <section className={`victory-screen medal-${result.won ? result.medal : "bronze"}`} aria-label="Level results">
+    <section className={`victory-screen medal-${result.won ? result.medal : "bronze"} celebration-${theme.effect} ${seasonComplete?"season-finished":""}`} aria-label="Level results"
+      style={{"--celebration-a":theme.accent,"--celebration-b":theme.light,"--celebration-c":theme.sky} as React.CSSProperties}>
       {result.won && <div className="confetti" aria-hidden="true">
         {Array.from({ length: 80 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 8) * 0.12}s`, animationDuration: `${2.5 + (i % 4) * 0.35}s` }} />)}
       </div>}
       <div className="victory-card">
         <div className="medal-icon"><Trophy size={36} /></div>
         <p className="eyebrow">Season {level.session} · Level {level.round}</p>
-        <h1>{result.won ? `${result.medal} medal` : "Race complete"}</h1>
+        <h1>{seasonComplete ? "Season complete!" : result.won ? `${result.medal} medal` : "Race complete"}</h1>
         <h2>{level.name}</h2>
         <div className="result-stats">
           <span>Place <strong>#{result.place}</strong></span>
